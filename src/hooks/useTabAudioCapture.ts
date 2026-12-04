@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VoiceName } from "../types/translator";
+import { resolveWsUrl } from "../utils/apiClient";
 import {
   INPUT_SAMPLE_RATE,
   OUTPUT_SAMPLE_RATE,
@@ -330,8 +331,13 @@ export function useTabAudioCapture() {
         if (inputCtx.state === "suspended") await inputCtx.resume();
         if (outputCtx.state === "suspended") await outputCtx.resume();
 
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(`${protocol}//${window.location.host}/api/live-translate`);
+        const wsUrl = resolveWsUrl("/api/live-translate");
+        if (!wsUrl) {
+          throw new Error(
+            "تطبيق أندرويد يحتاج لرابط الخادم لتشغيل البث الصوتي المباشر. أضف رابط الخادم في «الإعدادات»."
+          );
+        }
+        const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
         ws.onopen = () => {

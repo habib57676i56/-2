@@ -1,6 +1,12 @@
-import { Check, Moon, Sun, Volume2, X } from "lucide-react";
-import { useEffect } from "react";
+import { Check, Link2, Loader2, Moon, Sun, Volume2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { VOICE_OPTIONS, VoiceName } from "../types/translator";
+import {
+  checkServerHealth,
+  getSavedServerUrl,
+  isCapacitorNativeApp,
+  setSavedServerUrl,
+} from "../utils/apiClient";
 
 interface VoiceSettingsModalProps {
   isOpen: boolean;
@@ -23,6 +29,21 @@ export function VoiceSettingsModal({
   onToggleTheme,
   onClose,
 }: VoiceSettingsModalProps) {
+  const [serverUrlInput, setServerUrlInput] = useState<string>(() =>
+    getSavedServerUrl()
+  );
+  const [serverStatus, setServerStatus] = useState<{
+    type: "idle" | "checking" | "ok" | "error";
+    text: string;
+  }>({ type: "idle", text: "" });
+
+  useEffect(() => {
+    if (isOpen) {
+      setServerUrlInput(getSavedServerUrl());
+      setServerStatus({ type: "idle", text: "" });
+    }
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -33,6 +54,31 @@ export function VoiceSettingsModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const handleSaveAndTestServer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = serverUrlInput.trim();
+    if (!cleaned) {
+      setSavedServerUrl("");
+      setServerStatus({ type: "ok", text: "تمت إعادة تعيين رابط الخادم الافتراضي." });
+      return;
+    }
+    setServerStatus({ type: "checking", text: "جارٍ فحص الاتصال بالخادم..." });
+    const ok = await checkServerHealth(cleaned);
+    if (ok) {
+      const saved = setSavedServerUrl(cleaned);
+      setServerUrlInput(saved);
+      setServerStatus({
+        type: "ok",
+        text: "تم الاتصال بالخادم وحفظ الرابط بنجاح.",
+      });
+    } else {
+      setServerStatus({
+        type: "error",
+        text: "تعذر الوصول إلى /api/health على هذا الرابط. تأكد من أن الخادم منشور ويعمل.",
+      });
+    }
+  };
 
   return (
     <div
@@ -156,6 +202,53 @@ export function VoiceSettingsModal({
               })}
             </div>
           </div>
+
+          {/* Android APK Server URL Configuration */}
+          <form
+            onSubmit={handleSaveAndTestServer}
+            className="pt-4 border-t border-slate-200/50 dark:border-white/10 space-y-2.5"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              <span>رابط خادم تطبيق أندرويد (APK)</span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {isCapacitorNativeApp()
+                ? "لتشغيل ترجمة الفيديو والصوت المباشر داخل الـ APK، الصق رابط التطبيق المنشور واضغط فحص وحفظ."
+                : "اختياري عند استخدام ملف APK على أندرويد: الصق رابط التطبيق المنشور لربط الصوت والفيديو."}
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="url"
+                dir="ltr"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+                placeholder="https://your-app.run.app"
+                className="glass-subsurface flex-1 min-h-[44px] px-3.5 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+              />
+              <button
+                type="submit"
+                disabled={serverStatus.type === "checking"}
+                className="glass-accent min-h-[44px] px-3.5 py-2 rounded-xl text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                {serverStatus.type === "checking" && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>فحص وحفظ</span>
+              </button>
+            </div>
+            {serverStatus.text && (
+              <p
+                className={`text-xs leading-relaxed ${
+                  serverStatus.type === "error"
+                    ? "text-rose-600 dark:text-rose-300"
+                    : "text-teal-700 dark:text-teal-300"
+                }`}
+              >
+                {serverStatus.text}
+              </p>
+            )}
+          </form>
         </div>
       </div>
     </div>

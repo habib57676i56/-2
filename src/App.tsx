@@ -48,7 +48,7 @@ import {
   VoiceName,
   getLanguageByCode,
 } from "./types/translator";
-import { fetchApiJson } from "./utils/apiClient";
+import { translateTextWithFallback } from "./utils/offlineTranslator";
 import { speakTranslatedText } from "./utils/speakText";
 
 function formatDuration(totalSeconds: number): string {
@@ -146,6 +146,29 @@ export default function App() {
       localStorage.setItem("turjuman_theme", isDark ? "dark" : "light");
     } catch {
       // Ignore storage errors
+    }
+
+    const statusBarPlugin = (
+      window as unknown as {
+        Capacitor?: {
+          isNativePlatform?: () => boolean;
+          Plugins?: {
+            StatusBar?: {
+              setOverlaysWebView?: (opts: { overlay: boolean }) => Promise<void>;
+              setStyle?: (opts: { style: string }) => Promise<void>;
+              setBackgroundColor?: (opts: { color: string }) => Promise<void>;
+            };
+          };
+        };
+      }
+    )?.Capacitor;
+    if (statusBarPlugin?.isNativePlatform?.() && statusBarPlugin.Plugins?.StatusBar) {
+      const sb = statusBarPlugin.Plugins.StatusBar;
+      sb.setOverlaysWebView?.({ overlay: false }).catch(() => {});
+      sb.setStyle?.({ style: isDark ? "DARK" : "LIGHT" }).catch(() => {});
+      sb.setBackgroundColor?.({
+        color: isDark ? "#0B1119" : "#EDF3F7",
+      }).catch(() => {});
     }
   }, [isDark]);
 
@@ -365,21 +388,11 @@ export default function App() {
     setQuickSaved(false);
     setQuickResult(null);
     try {
-      const data = await fetchApiJson<{
-        translatedText?: string;
-        literalExplanation?: string;
-        toneWarning?: string;
-        pronunciation?: string;
-        detectedLanguage?: string;
-      }>("/api/translate-text", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: trimmed,
-          targetLanguageCode: reqTarget.code,
-          targetLanguageName: reqTarget.nativeName,
-        }),
-      });
+      const data = await translateTextWithFallback(
+        trimmed,
+        reqTarget.code,
+        reqTarget.nativeName
+      );
       setQuickResult({
         sourceText: trimmed,
         translatedText: data.translatedText || "",
@@ -528,9 +541,9 @@ export default function App() {
 
   return (
     <div className="min-h-dvh flex flex-col liquid-canvas text-slate-900 dark:text-slate-100">
-      {/* 3-Zone Top Bar (56px height) */}
-      <header className="sticky top-0 z-30 h-14 glass-chrome border-b">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+      {/* 3-Zone Top Bar (56px height + Android status bar safe-area) */}
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)] glass-chrome border-b">
+        <div className="max-w-7xl mx-auto h-14 px-4 sm:px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
@@ -1256,6 +1269,7 @@ export default function App() {
                 targetLanguage={targetLanguage}
                 voiceName={voiceName}
                 onOpenTargetPicker={() => setPickerContext("liveTarget")}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 onSaveTurn={addManualTurn}
                 tabCapture={tabCapture}
               />
@@ -1454,12 +1468,12 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation Bar (64px height, <=15% total sticky height) */}
+      {/* Mobile Fixed Bottom Navigation Bar (64px height + Android gesture safe-area) */}
       <nav
         aria-label="شريط التنقل السفلي"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 glass-chrome border-t"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom,0px)] glass-chrome border-t"
       >
-        <div className="grid grid-cols-5 h-full">
+        <div className="grid grid-cols-5 h-16">
           <button
             type="button"
             onClick={() => handleTabChange("live")}

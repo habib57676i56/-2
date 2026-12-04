@@ -196,7 +196,7 @@ export function AndroidInstallModal({
               <li>ارفع المشروع إلى مستودعك على GitHub.</li>
               <li>
                 في إعدادات المستودع (Settings ← Secrets and variables ← Actions ← Variables) أضف متغيراً باسم{" "}
-                <span className="font-mono-tabular font-semibold">APP_URL</span> وضع فيه رابط تطبيقك المنشور.
+                <span className="font-mono-tabular font-semibold">APP_URL</span> وضع فيه رابط التطبيق المنشور (أو أدخل الرابط لاحقاً داخل <strong>الإعدادات</strong> في التطبيق).
               </li>
               <li>
                 افتح تبويب <strong>Releases (الإصدارات)</strong> في المستودع وحمّل ملف <strong>.apk</strong> مباشرة إلى هاتفك.

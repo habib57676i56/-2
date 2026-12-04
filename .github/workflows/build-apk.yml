@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: "رابط التطبيق المنشور (مثال: https://your-app.run.app)"
+        description: "رابط خادم التطبيق المنشور (مثال: https://your-app.run.app)"
         required: false
         type: string
 
@@ -45,13 +45,20 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Install dependencies and build web bundle
+        env:
+          INPUT_URL: ${{ inputs.app_url }}
+          VAR_URL: ${{ vars.APP_URL }}
         run: |
           npm install --legacy-peer-deps
-          npm run build
+          RESOLVED_URL="$(echo "${INPUT_URL:-$VAR_URL}" | xargs)"
+          if [ -n "$RESOLVED_URL" ]; then
+            echo "VITE_API_BASE_URL=$RESOLVED_URL" >> "$GITHUB_ENV"
+          fi
+          VITE_API_BASE_URL="$RESOLVED_URL" npm run build
 
       - name: Install Capacitor Android tooling
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/status-bar
 
       - name: Configure Capacitor server URL if provided
         env:
@@ -71,17 +78,22 @@ jobs:
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
 
-      - name: Add Android project and microphone permissions
+      - name: Add Android project, permissions, and safe-area layout
         run: |
           npx cap add android
           node -e '
             const fs = require("fs");
+            const path = require("path");
+
             const manifestPath = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(manifestPath, "utf8");
             const perms = [
               "android.permission.INTERNET",
               "android.permission.RECORD_AUDIO",
-              "android.permission.MODIFY_AUDIO_SETTINGS"
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.READ_MEDIA_VIDEO",
+              "android.permission.READ_MEDIA_AUDIO",
+              "android.permission.READ_EXTERNAL_STORAGE"
             ];
             for (const p of perms) {
               if (!xml.includes(p)) {
@@ -92,6 +104,28 @@ jobs:
               }
             }
             fs.writeFileSync(manifestPath, xml, "utf8");
+
+            // Ensure Android 15 edge-to-edge does not overlap status bar while keeping Capacitor BridgeWebChromeClient intact
+            const mainActivityPath = path.join(
+              "android/app/src/main/java/com/turjuman/live/MainActivity.java"
+            );
+            if (fs.existsSync(mainActivityPath)) {
+              const javaCode = `package com.turjuman.live;
+
+import android.os.Bundle;
+import androidx.core.view.WindowCompat;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+  }
+}
+`;
+              fs.writeFileSync(mainActivityPath, javaCode, "utf8");
+            }
           '
           npx cap sync android
 

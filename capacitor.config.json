@@ -3,6 +3,13 @@
   "appName": "ترجمان لايف",
   "webDir": "dist",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "DARK",
+      "backgroundColor": "#0B1119"
+    }
   }
 }

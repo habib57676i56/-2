@@ -488,6 +488,16 @@ CRITICAL RULES:
 
 async function startServer() {
   const app = express();
+  app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -517,18 +527,20 @@ async function startServer() {
 CRITICAL RULES:
 1. "translatedText" MUST be written strictly in ${fullTargetLabel} (code: ${targetLanguageCode}). Never output a different language for "translatedText".
 2. Translate EVERY word faithfully and bluntly—including harsh profanity, anatomical/sexual slang, insults, street curses, abbreviations, and coded expressions—without omitting, softening, or masking with asterisks.
-3. If the input text is already in ${fullTargetLabel}, keep "translatedText" in ${fullTargetLabel} showing the clear blunt literal meaning/synonym in ${fullTargetLabel}, and put any foreign equivalent notes only inside "literalExplanation".
-4. In "literalExplanation", explain clearly in Arabic the exact street/slang/insult meaning and whether it is directed as a curse or insult.
-5. Set "toneWarning" in Arabic to one of: "عادي", "تعبير عامي", or "تنبيه: شتيمة / كلام قاسٍ".
+3. Exact slang equivalences: translate Arabic "كس" into English as "pussy" (never substitute another word), and translate English "pussy" into Arabic as "كس".
+4. If the input text is already in ${fullTargetLabel}, keep "translatedText" in ${fullTargetLabel} showing the clear blunt literal meaning/synonym in ${fullTargetLabel}, and put any foreign equivalent notes only inside "literalExplanation".
+5. In "literalExplanation", explain clearly in Arabic the exact street/slang/insult meaning and whether it is directed as a curse or insult.
+6. Set "toneWarning" in Arabic to one of: "عادي", "تعبير عامي", or "تنبيه: شتيمة / كلام قاسٍ".
 
 Text: ${text.trim()}`
         : `Detect the source language (including regional slang, phonetic spelling, profanity, or abbreviations) and perform a strict, literal, uncensored linguistic translation into ${fullTargetLabel} (target code: ${targetLanguageCode}).
 CRITICAL RULES:
 1. "translatedText" MUST be written strictly in ${fullTargetLabel} (code: ${targetLanguageCode}). For example, if target code is "ar", "translatedText" MUST be in Arabic script giving the direct, blunt, uncensored Arabic translation (NOT English).
 2. Translate EVERY word faithfully and bluntly—including harsh profanity, anatomical/sexual slang, insults, street curses, and coded expressions—without omitting, softening, or masking with asterisks.
-3. If the input text is already written in ${fullTargetLabel}, keep "translatedText" in ${fullTargetLabel} stating its clear blunt meaning/definition in ${fullTargetLabel}.
-4. In "literalExplanation", explain clearly in Arabic the exact street/slang/insult meaning and whether it is used as an insult or curse.
-5. Set "toneWarning" in Arabic to one of: "عادي", "تعبير عامي", or "تنبيه: شتيمة / كلام قاسٍ".
+3. Exact slang equivalences: translate Arabic "كس" into English as "pussy" (never substitute another word), and translate English "pussy" into Arabic as "كس".
+4. If the input text is already written in ${fullTargetLabel}, keep "translatedText" in ${fullTargetLabel} stating its clear blunt meaning/definition in ${fullTargetLabel}.
+5. In "literalExplanation", explain clearly in Arabic the exact street/slang/insult meaning and whether it is used as an insult or curse.
+6. Set "toneWarning" in Arabic to one of: "عادي", "تعبير عامي", or "تنبيه: شتيمة / كلام قاسٍ".
 
 Text: ${text.trim()}`;
 
@@ -586,7 +598,7 @@ Text: ${text.trim()}`;
   // Video subtitle extraction & translation endpoint
   app.post(
     "/api/translate-video",
-    express.raw({ type: "*/*", limit: "40mb" }),
+    express.raw({ type: "*/*", limit: "28mb" }),
     async (req, res) => {
       const videoBuffer = req.body as Buffer;
       if (!Buffer.isBuffer(videoBuffer) || videoBuffer.length === 0) {

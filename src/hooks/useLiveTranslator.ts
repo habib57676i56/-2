@@ -5,6 +5,7 @@ import {
   VoiceName,
   getLanguageByCode,
 } from "../types/translator";
+import { resolveWsUrl } from "../utils/apiClient";
 import {
   INPUT_SAMPLE_RATE,
   OUTPUT_SAMPLE_RATE,
@@ -298,8 +299,13 @@ export function useLiveTranslator() {
           await outputCtx.resume();
         }
 
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(`${protocol}//${window.location.host}/api/live-translate`);
+        const wsUrl = resolveWsUrl("/api/live-translate");
+        if (!wsUrl) {
+          throw new Error(
+            "لتشغيل المترجم الصوتي المباشر داخل تطبيق أندرويد، أضف رابط الخادم المنشور في «الإعدادات»."
+          );
+        }
+        const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
         ws.onopen = () => {

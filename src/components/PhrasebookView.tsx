@@ -16,7 +16,7 @@ import {
   QuickPhrase,
   TranslationTurn,
 } from "../types/translator";
-import { fetchApiJson } from "../utils/apiClient";
+import { translateTextWithFallback } from "../utils/offlineTranslator";
 import { speakTranslatedText } from "../utils/speakText";
 
 interface PhrasebookViewProps {
@@ -44,7 +44,7 @@ export function PhrasebookView({
   onSaveTurn,
 }: PhrasebookViewProps) {
   const [selectedCategory, setSelectedCategory] =
-    useState<QuickPhrase["category"]>("travel");
+    useState<QuickPhrase["category"]>("slang");
   const [customText, setCustomText] = useState("");
   const [isTranslating, setIsTranslating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,21 +67,11 @@ export function PhrasebookView({
     setResult(null);
 
     try {
-      const data = await fetchApiJson<{
-        translatedText?: string;
-        literalExplanation?: string;
-        toneWarning?: string;
-        pronunciation?: string;
-        detectedLanguage?: string;
-      }>("/api/translate-text", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: trimmed,
-          targetLanguageCode: reqTarget.code,
-          targetLanguageName: reqTarget.nativeName,
-        }),
-      });
+      const data = await translateTextWithFallback(
+        trimmed,
+        reqTarget.code,
+        reqTarget.nativeName
+      );
       setResult({
         sourceText: trimmed,
         translatedText: data.translatedText || "",

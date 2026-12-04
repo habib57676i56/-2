@@ -30,13 +30,18 @@ import {
   float32ToPcm16Base64,
   pcm24kBase64ToAudioBuffer,
 } from "../utils/audioEngine";
-import { fetchApiJson } from "../utils/apiClient";
+import {
+  ApiTransportError,
+  fetchApiJson,
+  resolveWsUrl,
+} from "../utils/apiClient";
 import { speakTranslatedText, stopSpokenAudio } from "../utils/speakText";
 
 interface VideoTranslatorViewProps {
   targetLanguage: LanguageOption;
   voiceName: VoiceName;
   onOpenTargetPicker: () => void;
+  onOpenSettings?: () => void;
   onSaveTurn: (turn: Omit<TranslationTurn, "id" | "timestamp">) => void;
   tabCapture: {
     captureState: "idle" | "connecting" | "capturing";
@@ -86,6 +91,7 @@ export function VideoTranslatorView({
   targetLanguage,
   voiceName,
   onOpenTargetPicker,
+  onOpenSettings,
   onSaveTurn,
   tabCapture,
 }: VideoTranslatorViewProps) {
@@ -107,6 +113,7 @@ export function VideoTranslatorView({
   const [autoSpeakSubtitles, setAutoSpeakSubtitles] = useState<boolean>(false);
   const [speakingSegmentIdx, setSpeakingSegmentIdx] = useState<number | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [needsServerLink, setNeedsServerLink] = useState<boolean>(false);
   const [isGeneratingDub, setIsGeneratingDub] = useState<boolean>(false);
   const [dubAudioUrl, setDubAudioUrl] = useState<string | null>(null);
   const [savedSummary, setSavedSummary] = useState<boolean>(false);
@@ -283,6 +290,7 @@ export function VideoTranslatorView({
     stopLiveVideoStream();
     setIsTranslatingUrl(true);
     setAnalysisError(null);
+    setNeedsServerLink(false);
     setDubAudioUrl(null);
     setSavedSummary(false);
 
@@ -314,6 +322,9 @@ export function VideoTranslatorView({
         setVideoUrl(data.resolvedUrl);
       }
     } catch (err: unknown) {
+      if (err instanceof ApiTransportError && err.isOfflineOrUnlinked) {
+        setNeedsServerLink(true);
+      }
       setAnalysisError(
         err instanceof Error ? err.message : "فشل جلب الفيديو من الرابط."
       );
@@ -422,8 +433,14 @@ export function VideoTranslatorView({
       outputCtxRef.current = outputCtx;
       if (outputCtx.state === "suspended") await outputCtx.resume();
 
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${protocol}//${window.location.host}/api/live-translate`);
+      const wsUrl = resolveWsUrl("/api/live-translate");
+      if (!wsUrl) {
+        setNeedsServerLink(true);
+        throw new Error(
+          "تطبيق أندرويد يحتاج لرابط الخادم لتشغيل الترجمة الفورية للفيديو. افتح «الإعدادات» وأدخل رابط الخادم المنشور."
+        );
+      }
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -537,15 +554,16 @@ export function VideoTranslatorView({
 
   const handleGenerateFullSubtitles = async () => {
     if (!videoFile) return;
-    if (videoFile.size > 40 * 1024 * 1024) {
+    if (videoFile.size > 28 * 1024 * 1024) {
       setAnalysisError(
-        "حجم الفيديو يتجاوز 40 ميجابايت. استخدم الترجمة الفورية الحية أثناء التشغيل بدلاً من ذلك."
+        "حجم الفيديو يتجاوز 28 ميجابايت. استخدم زر «ترجمة صوتية حية أثناء التشغيل» لترجمة الفيديوهات الطويلة مباشرة بدون رفع الملف."
       );
       return;
     }
 
     setIsAnalyzing(true);
     setAnalysisError(null);
+    setNeedsServerLink(false);
     setDubAudioUrl(null);
     setSavedSummary(false);
 
@@ -565,6 +583,9 @@ export function VideoTranslatorView({
       );
       setSubtitleResult(data);
     } catch (err: unknown) {
+      if (err instanceof ApiTransportError && err.isOfflineOrUnlinked) {
+        setNeedsServerLink(true);
+      }
       setAnalysisError(
         err instanceof Error ? err.message : "فشل تحليل الفيديو حالياً."
       );
@@ -881,9 +902,18 @@ export function VideoTranslatorView({
       {analysisError && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300 leading-relaxed"
+          className="p-4 rounded-2xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300 leading-relaxed space-y-2.5"
         >
-          {analysisError}
+          <p>{analysisError}</p>
+          {needsServerLink && onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="glass-subsurface min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 hover:opacity-90 transition-all"
+            >
+              فتح الإعدادات لربط رابط الخادم
+            </button>
+          )}
         </div>
       )}
 

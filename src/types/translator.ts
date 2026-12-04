@@ -52,7 +52,7 @@ export interface TranslationTurn {
 
 export interface QuickPhrase {
   id: string;
-  category: "travel" | "hotel" | "dining" | "health" | "business";
+  category: "travel" | "hotel" | "dining" | "health" | "business" | "slang";
   arabic: string;
 }
 
@@ -92,6 +92,7 @@ export const VOICE_OPTIONS: VoiceOption[] = [
 ];
 
 export const PHRASE_CATEGORIES: { id: QuickPhrase["category"]; label: string }[] = [
+  { id: "slang", label: "كلمات قاسية وعامية" },
   { id: "travel", label: "المطار والتنقل" },
   { id: "hotel", label: "الفندق والإقامة" },
   { id: "dining", label: "المطاعم" },
@@ -100,6 +101,11 @@ export const PHRASE_CATEGORIES: { id: QuickPhrase["category"]; label: string }[]
 ];
 
 export const QUICK_PHRASES: QuickPhrase[] = [
+  { id: "s1", category: "slang", arabic: "pussy" },
+  { id: "s2", category: "slang", arabic: "كس" },
+  { id: "s3", category: "slang", arabic: "fuck you" },
+  { id: "s4", category: "slang", arabic: "bitch" },
+  { id: "s5", category: "slang", arabic: "asshole" },
   { id: "p1", category: "travel", arabic: "أين بوابة الصعود إلى الطائرة من فضلك؟" },
   { id: "p2", category: "travel", arabic: "كم تستغرق الرحلة إلى وسط المدينة؟" },
   { id: "p3", category: "travel", arabic: "هل يمكنك إرشادي إلى أقرب محطة قطار؟" },
