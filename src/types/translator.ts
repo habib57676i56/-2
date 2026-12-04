@@ -5,6 +5,7 @@ export interface VideoSubtitleSegment {
   endSeconds: number;
   originalText: string;
   translatedText: string;
+  toneTag?: string;
 }
 
 export interface VideoTranslationResult {

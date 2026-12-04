@@ -1092,9 +1092,22 @@ export function VideoTranslatorView({
                       {seg.translatedText}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs font-mono-tabular text-slate-500 dark:text-slate-400 shrink-0 pt-0.5">
-                    <Play className="w-3 h-3" />
-                    <span>{formatClock(seg.startSeconds)}</span>
+                  <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
+                    <div className="flex items-center gap-1.5 text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
+                      <Play className="w-3 h-3" />
+                      <span>{formatClock(seg.startSeconds)}</span>
+                    </div>
+                    {seg.toneTag && seg.toneTag !== "عادي" && (
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          seg.toneTag.includes("شتيمة") || seg.toneTag.includes("قاس")
+                            ? "text-rose-700 dark:text-rose-300"
+                            : "text-amber-700 dark:text-amber-300"
+                        }`}
+                      >
+                        {seg.toneTag}
+                      </span>
+                    )}
                   </div>
                 </button>
               );

@@ -1,4 +1,13 @@
-import { Bookmark, Check, Copy, Loader2, Send, Volume2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Bookmark,
+  Check,
+  ClipboardPaste,
+  Copy,
+  Loader2,
+  Send,
+  Volume2,
+} from "lucide-react";
 import { useState } from "react";
 import {
   LanguageOption,
@@ -17,6 +26,8 @@ interface PhrasebookViewProps {
 interface TextTranslationResult {
   sourceText: string;
   translatedText: string;
+  literalExplanation: string;
+  toneWarning: string;
   pronunciation: string;
   detectedLanguage: string;
 }
@@ -64,13 +75,27 @@ export function PhrasebookView({
       setResult({
         sourceText: trimmed,
         translatedText: data.translatedText || "",
+        literalExplanation: data.literalExplanation || "",
+        toneWarning: data.toneWarning || "عادي",
         pronunciation: data.pronunciation || "",
-        detectedLanguage: data.detectedLanguage || "العربية",
+        detectedLanguage: data.detectedLanguage || "كشف تلقائي",
       });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع.");
     } finally {
       setIsTranslating(false);
+    }
+  };
+
+  const handlePasteAndTranslate = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip && clip.trim()) {
+        setCustomText(clip.trim());
+        runTextTranslation(clip.trim());
+      }
+    } catch {
+      setError("تعذر قراءة الحافظة. الصق الكلمة يدوياً ثم اضغط ترجمة.");
     }
   };
 
@@ -109,13 +134,20 @@ export function PhrasebookView({
     setSavedFlag(true);
   };
 
+  const isHarshTone = Boolean(
+    result?.toneWarning &&
+      (result.toneWarning.includes("شتيمة") ||
+        result.toneWarning.includes("قاس") ||
+        result.toneWarning.includes("تنبيه"))
+  );
+
   return (
     <div className="space-y-5">
       {/* Custom Text Input Card */}
       <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            ترجمة نص وعبارات سريعة
+            ترجمة حرفية فورية للكلمات والعبارات
           </h2>
           <button
             type="button"
@@ -137,21 +169,31 @@ export function PhrasebookView({
             type="text"
             value={customText}
             onChange={(e) => setCustomText(e.target.value)}
-            placeholder="اكتب أي جملة أو عبارة لترجمتها مع دليل النطق..."
+            placeholder="اكتب أي كلمة، شتيمة، أو تعبير عامي للترجمة الحرفية..."
             className="flex-1 min-h-[48px] px-4 rounded-2xl bg-slate-50 dark:bg-[#222B36] border border-slate-200/80 dark:border-slate-700/70 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/40"
           />
-          <button
-            type="submit"
-            disabled={isTranslating || !customText.trim()}
-            className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-          >
-            {isTranslating ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4" />
-            )}
-            <span>ترجمة</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handlePasteAndTranslate}
+              className="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <ClipboardPaste className="w-4 h-4" />
+              <span>لصق وترجمة</span>
+            </button>
+            <button
+              type="submit"
+              disabled={isTranslating || !customText.trim()}
+              className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors whitespace-nowrap"
+            >
+              {isTranslating ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              <span>ترجمة</span>
+            </button>
+          </div>
         </form>
 
         {error && (
@@ -162,9 +204,19 @@ export function PhrasebookView({
 
         {result && (
           <div className="p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
                 {result.detectedLanguage} · {targetLanguage.arabicName}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  isHarshTone
+                    ? "text-rose-700 dark:text-rose-300"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {isHarshTone && <AlertTriangle className="w-3.5 h-3.5" />}
+                <span>{result.toneWarning}</span>
               </span>
             </div>
 
@@ -174,6 +226,12 @@ export function PhrasebookView({
             >
               {result.translatedText}
             </p>
+
+            {result.literalExplanation && (
+              <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                المعنى الدقيق: {result.literalExplanation}
+              </p>
+            )}
 
             {result.pronunciation && (
               <p className="text-xs text-slate-600 dark:text-slate-300">

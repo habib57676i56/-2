@@ -1,20 +1,24 @@
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Bookmark,
   BookOpen,
   Check,
   ChevronDown,
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
   Film,
   Languages,
   Link2,
+  Loader2,
   MessageSquare,
   Mic,
   MicOff,
   Moon,
   Radio,
+  Send,
   Settings,
   Smartphone,
   Square,
@@ -23,6 +27,7 @@ import {
   Volume2,
   VolumeX,
   WifiOff,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AndroidInstallModal } from "./components/AndroidInstallModal";
@@ -89,6 +94,20 @@ export default function App() {
   const [savedSearch, setSavedSearch] = useState<string>("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState<boolean>(false);
+
+  // Instant 1-tap word / insult / slang translator on main workspace
+  const [quickWord, setQuickWord] = useState<string>("");
+  const [isQuickTranslating, setIsQuickTranslating] = useState<boolean>(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickSaved, setQuickSaved] = useState<boolean>(false);
+  const [quickResult, setQuickResult] = useState<{
+    sourceText: string;
+    translatedText: string;
+    literalExplanation: string;
+    toneWarning: string;
+    pronunciation: string;
+    detectedLanguage: string;
+  } | null>(null);
 
   const feedRef = useRef<HTMLDivElement | null>(null);
 
@@ -332,6 +351,63 @@ export default function App() {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(turn.outputText);
     utterance.lang = lang.bcp47;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const runQuickWordTranslation = async (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+    setIsQuickTranslating(true);
+    setQuickError(null);
+    setQuickSaved(false);
+    try {
+      const response = await fetch("/api/translate-text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: trimmed,
+          targetLanguageCode: targetLanguage.code,
+          targetLanguageName: targetLanguage.nativeName,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "تعذر ترجمة الكلمة حالياً.");
+      }
+      setQuickResult({
+        sourceText: trimmed,
+        translatedText: data.translatedText || "",
+        literalExplanation: data.literalExplanation || "",
+        toneWarning: data.toneWarning || "عادي",
+        pronunciation: data.pronunciation || "",
+        detectedLanguage: data.detectedLanguage || "كشف تلقائي",
+      });
+    } catch (err: unknown) {
+      setQuickError(err instanceof Error ? err.message : "حدث خطأ أثناء الترجمة.");
+    } finally {
+      setIsQuickTranslating(false);
+    }
+  };
+
+  const handlePasteQuickWord = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip && clip.trim()) {
+        const cleaned = clip.trim();
+        setQuickWord(cleaned);
+        runQuickWordTranslation(cleaned);
+      }
+    } catch {
+      setQuickError("تعذر قراءة الحافظة. اكتب الكلمة يدوياً ثم اضغط ترجمة فورية.");
+    }
+  };
+
+  const handleSpeakQuickResult = () => {
+    if (!quickResult?.translatedText || typeof window === "undefined") return;
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(quickResult.translatedText);
+    utterance.lang = targetLanguage.bcp47;
     window.speechSynthesis.speak(utterance);
   };
 
@@ -698,6 +774,172 @@ export default function App() {
                     </div>
                     <ChevronDown className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0" />
                   </button>
+                </div>
+
+                {/* 1-Tap Instant Word / Insult / Slang Translator Bar */}
+                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 space-y-3">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      runQuickWordTranslation(quickWord);
+                    }}
+                    className="flex flex-col sm:flex-row gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={quickWord}
+                      onChange={(e) => setQuickWord(e.target.value)}
+                      placeholder="اكتب أي كلمة، شتيمة، أو تعبير عامي واضغط ترجمة فورية..."
+                      className="flex-1 min-h-[46px] px-4 rounded-2xl bg-slate-50 dark:bg-[#222B36] border border-slate-200/80 dark:border-slate-700/70 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/40"
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handlePasteQuickWord}
+                        className="min-h-[46px] px-3.5 rounded-2xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        <ClipboardPaste className="w-4 h-4" />
+                        <span>لصق وترجمة</span>
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isQuickTranslating || !quickWord.trim()}
+                        className="min-h-[46px] px-4 rounded-2xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        {isQuickTranslating ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span>ترجمة فورية</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {quickError && (
+                    <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                      <span>{quickError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQuickError(null)}
+                        aria-label="إغلاق التنبيه"
+                        className="p-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/50 shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {quickResult && (() => {
+                    const isHarsh = Boolean(
+                      quickResult.toneWarning &&
+                        (quickResult.toneWarning.includes("شتيمة") ||
+                          quickResult.toneWarning.includes("قاس") ||
+                          quickResult.toneWarning.includes("تنبيه"))
+                    );
+                    return (
+                      <div className="p-3.5 sm:p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                            <span>{quickResult.detectedLanguage}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{targetLanguage.arabicName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className={`inline-flex items-center gap-1 font-semibold ${
+                                isHarsh
+                                  ? "text-rose-700 dark:text-rose-300"
+                                  : "text-slate-600 dark:text-slate-300"
+                              }`}
+                            >
+                              {isHarsh && <AlertTriangle className="w-3.5 h-3.5" />}
+                              <span>{quickResult.toneWarning}</span>
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setQuickResult(null)}
+                            aria-label="إخفاء النتيجة"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <p
+                          dir={targetLanguage.dir}
+                          className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 leading-relaxed"
+                        >
+                          {quickResult.translatedText}
+                        </p>
+
+                        {quickResult.literalExplanation && (
+                          <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                            المعنى الدقيق: {quickResult.literalExplanation}
+                          </p>
+                        )}
+
+                        {quickResult.pronunciation && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            النطق التقريبي: {quickResult.pronunciation}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={handleSpeakQuickResult}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#181E26] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Volume2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                            <span>نطق</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText("quick-word-result", quickResult.translatedText)
+                            }
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#181E26] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            {copiedId === "quick-word-result" ? (
+                              <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                            ) : (
+                              <Copy className="w-4 h-4" />
+                            )}
+                            <span>
+                              {copiedId === "quick-word-result" ? "تم النسخ" : "نسخ"}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              addManualTurn({
+                                inputText: quickResult.sourceText,
+                                outputText: quickResult.translatedText,
+                                sourceLabel: quickResult.detectedLanguage || "كشف تلقائي",
+                                targetCode: targetLanguage.code,
+                                targetName: targetLanguage.arabicName,
+                                isFavorite: true,
+                                mode: "text",
+                                pronunciation: quickResult.pronunciation,
+                              });
+                              setQuickSaved(true);
+                            }}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#181E26] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Bookmark
+                              className={`w-4 h-4 ${
+                                quickSaved
+                                  ? "fill-teal-600 text-teal-600 dark:fill-teal-400 dark:text-teal-400"
+                                  : ""
+                              }`}
+                            />
+                            <span>{quickSaved ? "محفوظة" : "حفظ"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Live & Recent Conversation Stream */}

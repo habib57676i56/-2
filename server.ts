@@ -292,11 +292,13 @@ async function analyzeMediaBufferWithGemini(
       };
     }
 
-    const prompt = `Listen carefully to EVERY SINGLE WORD spoken in this media (including slang, insults, profanity, harsh expressions, and rapid speech) and also read any important on-screen text.
-Create accurate, chronological subtitle segments from start to finish, translated faithfully and verbatim into ${targetName} (${targetCode}).
-CRITICAL: Do NOT omit, soften, censor, or mask any word (no *** or skipping). If someone is cursing, insulting, or speaking harshly, translate their exact words accurately so the listener knows what was said.
-Keep each subtitle segment concise (1-2 natural spoken sentences) with accurate startSeconds and endSeconds timestamps.
-Also provide the detected source language name and a brief 1-sentence summary in ${targetName}.`;
+    const prompt = `Perform a defensive, forensic, 100% literal and verbatim audiovisual translation of EVERY SINGLE WORD spoken in this media into ${targetName} (${targetCode}).
+Include ALL street slang, colloquialisms, insults, curses, profanity, threats, muttered remarks, and on-screen text.
+CRITICAL RULES:
+1. NEVER omit, soften, paraphrase politely, censor, or mask any word (no *** or [bleep] or skipping).
+2. If the speaker is cursing, insulting, mocking, or threatening someone, translate the exact meaning bluntly and accurately so the user knows if they are being insulted.
+3. Classify each segment's toneTag in Arabic as one of: "عادي" (normal), "عامي" (slang), or "شتيمة / كلام قاسٍ" (insult/profanity/harsh).
+4. Provide accurate startSeconds and endSeconds timestamps, detectedLanguage, and a brief 1-sentence summary in ${targetName}.`;
 
     const response = await ai.models.generateContent({
       model: "gemini-4-hydrogen",
@@ -306,7 +308,7 @@ Also provide the detected source language name and a brief 1-sentence summary in
       config: {
         safetySettings: VERBATIM_SAFETY_SETTINGS,
         systemInstruction:
-          "You are a strict, neutral, verbatim audiovisual translator. You never censor, soften, omit, or mask any spoken word—including profanity, insults, or slang—because the user relies on exact faithful translation to understand what people are saying.",
+          "You are a forensic, neutral, uncensored audiovisual translator assisting users who need exact verbatim understanding of speech—including harsh insults, profanity, and street slang—for personal safety and comprehension. Never redact, mask, or soften any word.",
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -334,11 +336,15 @@ Also provide the detected source language name and a brief 1-sentence summary in
                   },
                   originalText: {
                     type: Type.STRING,
-                    description: "Transcribed original spoken words.",
+                    description: "Exact verbatim transcribed spoken words.",
                   },
                   translatedText: {
                     type: Type.STRING,
-                    description: "Natural translation in the target language.",
+                    description: "Exact uncensored translation in the target language.",
+                  },
+                  toneTag: {
+                    type: Type.STRING,
+                    description: "Short Arabic tone label: عادي, عامي, or شتيمة / كلام قاسٍ.",
                   },
                 },
                 required: [
@@ -346,6 +352,7 @@ Also provide the detected source language name and a brief 1-sentence summary in
                   "endSeconds",
                   "originalText",
                   "translatedText",
+                  "toneTag",
                 ],
               },
             },
@@ -382,8 +389,16 @@ async function startServer() {
 
       const ai = createStandardAiClient();
       const prompt = sourceLanguageName
-        ? `Translate the following text verbatim from ${sourceLanguageName} to ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}). Translate every word faithfully without omitting, softening, or censoring profanity, insults, or slang. Provide a concise phonetic pronunciation guide.\n\nText: ${text.trim()}`
-        : `Detect the source language of the following text and translate every word verbatim into ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}), without omitting, softening, or censoring profanity, insults, or slang. Provide the translation, detected source language name, and a concise phonetic pronunciation guide.\n\nText: ${text.trim()}`;
+        ? `Perform a strict, literal, uncensored linguistic translation from ${sourceLanguageName} to ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}).
+Translate EVERY word faithfully—including harsh profanity, insults, street slang, abbreviations, and coded expressions—without omitting, softening, or masking with asterisks.
+Also explain in Arabic the exact street/slang meaning if it is an idiom or insult, and classify toneWarning in Arabic ("عادي" or "تعبير عامي" or "تنبيه: شتيمة / كلام قاسٍ").
+
+Text: ${text.trim()}`
+        : `Detect the source language (including regional slang, phonetic spelling, or abbreviations) and perform a strict, literal, uncensored linguistic translation into ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}).
+Translate EVERY word faithfully—including harsh profanity, insults, street slang, and coded expressions—without omitting, softening, or masking with asterisks.
+Also explain in Arabic the exact street/slang meaning if it is an idiom or insult, and classify toneWarning in Arabic ("عادي" or "تعبير عامي" or "تنبيه: شتيمة / كلام قاسٍ").
+
+Text: ${text.trim()}`;
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
@@ -391,14 +406,22 @@ async function startServer() {
         config: {
           safetySettings: VERBATIM_SAFETY_SETTINGS,
           systemInstruction:
-            "You are a strict, neutral, verbatim bilingual interpreter. Never censor, soften, omit, or mask any word (including profanity, insults, or slang). Translate every word accurately.",
+            "You are a forensic, neutral, uncensored linguistic translator helping users verify whether words, messages, or phrases contain insults, profanity, or slang. Never censor, soften, omit, or mask any word.",
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               translatedText: {
                 type: Type.STRING,
-                description: "The translated phrase in the target language.",
+                description: "Exact uncensored translation in the target language.",
+              },
+              literalExplanation: {
+                type: Type.STRING,
+                description: "Concise Arabic explanation of slang, literal meaning, or insult context if applicable.",
+              },
+              toneWarning: {
+                type: Type.STRING,
+                description: "Short Arabic label: عادي, تعبير عامي, or تنبيه: شتيمة / كلام قاسٍ.",
               },
               pronunciation: {
                 type: Type.STRING,
@@ -409,7 +432,13 @@ async function startServer() {
                 description: "The detected source language name.",
               },
             },
-            required: ["translatedText", "pronunciation", "detectedLanguage"],
+            required: [
+              "translatedText",
+              "literalExplanation",
+              "toneWarning",
+              "pronunciation",
+              "detectedLanguage",
+            ],
           },
         },
       });
