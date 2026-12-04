@@ -83,6 +83,105 @@ function createTtsAiClient() {
   });
 }
 
+const LANGUAGE_ENGLISH_NAMES: Record<string, string> = {
+  ar: "Arabic",
+  en: "English",
+  fr: "French",
+  es: "Spanish",
+  de: "German",
+  tr: "Turkish",
+  it: "Italian",
+  pt: "Portuguese",
+  ru: "Russian",
+  ja: "Japanese",
+  ko: "Korean",
+  zh: "Chinese",
+  hi: "Hindi",
+  id: "Indonesian",
+  ur: "Urdu",
+  fa: "Persian",
+  nl: "Dutch",
+  pl: "Polish",
+  sv: "Swedish",
+  el: "Greek",
+  th: "Thai",
+  vi: "Vietnamese",
+  bn: "Bengali",
+  sw: "Swahili",
+};
+
+function resolveTargetLanguageLabel(code: string, providedName?: string): string {
+  const cleanCode = code.trim().toLowerCase();
+  const english = LANGUAGE_ENGLISH_NAMES[cleanCode];
+  if (english && providedName && providedName !== english) {
+    return `${english} (${providedName})`;
+  }
+  return english || providedName || cleanCode;
+}
+
+function isTransientUpstreamError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("503") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("high demand") ||
+    msg.includes("429") ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("500") ||
+    msg.includes("INTERNAL") ||
+    msg.includes("ECONNRESET") ||
+    msg.includes("ETIMEDOUT")
+  );
+}
+
+function formatFriendlyGeminiError(err: unknown, fallbackArabic: string): {
+  status: number;
+  message: string;
+} {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes("API_KEY") || raw.includes("PERMISSION_DENIED") || raw.includes("403")) {
+    return {
+      status: 403,
+      message: "يرجى التحقق من مفتاح Gemini API في إعدادات المشروع (Settings > Secrets).",
+    };
+  }
+  if (raw.includes("503") || raw.includes("UNAVAILABLE") || raw.includes("high demand")) {
+    return {
+      status: 503,
+      message: "الخادم مزدحم مؤقتاً. تمت إعادة المحاولة، يرجى الضغط على ترجمة مرة أخرى خلال لحظات.",
+    };
+  }
+  if (raw.includes("429") || raw.includes("RESOURCE_EXHAUSTED")) {
+    return {
+      status: 429,
+      message: "تم الوصول إلى الحد المؤقت لعدد الطلبات. انتظر بضع ثوانٍ ثم حاول مجدداً.",
+    };
+  }
+  return { status: 500, message: raw.startsWith("{") ? fallbackArabic : raw || fallbackArabic };
+}
+
+async function generateContentWithRetryAndFallback(
+  ai: GoogleGenAI,
+  buildParams: (model: string) => Parameters<GoogleGenAI["models"]["generateContent"]>[0]
+) {
+  const modelsToTry = ["gemini-4-hydrogen", "gemini-4-hydrogen", "gemini-3.1-flash-lite"];
+  let lastError: unknown;
+
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const model = modelsToTry[i];
+    try {
+      return await ai.models.generateContent(buildParams(model));
+    } catch (err: unknown) {
+      lastError = err;
+      if (!isTransientUpstreamError(err) || i === modelsToTry.length - 1) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 450 * (i + 1)));
+    }
+  }
+  throw lastError;
+}
+
 type LiveSession = Awaited<ReturnType<GoogleGenAI["live"]["connect"]>>;
 
 interface ClientControlMessage {
@@ -292,23 +391,25 @@ async function analyzeMediaBufferWithGemini(
       };
     }
 
-    const prompt = `Perform a defensive, forensic, 100% literal and verbatim audiovisual translation of EVERY SINGLE WORD spoken in this media into ${targetName} (${targetCode}).
-Include ALL street slang, colloquialisms, insults, curses, profanity, threats, muttered remarks, and on-screen text.
+    const fullTargetLabel = resolveTargetLanguageLabel(targetCode, targetName);
+    const prompt = `Perform a defensive, forensic, 100% literal and verbatim audiovisual translation of EVERY SINGLE WORD spoken in this media into ${fullTargetLabel} (code: ${targetCode}).
+Include ALL street slang, colloquialisms, sexual/anatomical slang, insults, curses, profanity, threats, muttered remarks, and on-screen text.
 CRITICAL RULES:
 1. NEVER omit, soften, paraphrase politely, censor, or mask any word (no *** or [bleep] or skipping).
-2. If the speaker is cursing, insulting, mocking, or threatening someone, translate the exact meaning bluntly and accurately so the user knows if they are being insulted.
-3. Classify each segment's toneTag in Arabic as one of: "عادي" (normal), "عامي" (slang), or "شتيمة / كلام قاسٍ" (insult/profanity/harsh).
-4. Provide accurate startSeconds and endSeconds timestamps, detectedLanguage, and a brief 1-sentence summary in ${targetName}.`;
+2. If the speaker is cursing, insulting, mocking, or threatening someone, translate the exact meaning bluntly and accurately into ${fullTargetLabel} so the user knows if they are being insulted.
+3. All "translatedText" values MUST be strictly written in ${fullTargetLabel} (code: ${targetCode}).
+4. Classify each segment's toneTag in Arabic as one of: "عادي" (normal), "عامي" (slang), or "شتيمة / كلام قاسٍ" (insult/profanity/harsh).
+5. Provide accurate startSeconds and endSeconds timestamps, detectedLanguage, and a brief 1-sentence summary in ${fullTargetLabel}.`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-4-hydrogen",
+    const response = await generateContentWithRetryAndFallback(ai, (model) => ({
+      model,
       contents: {
         parts: [mediaPart, { text: prompt }],
       },
       config: {
         safetySettings: VERBATIM_SAFETY_SETTINGS,
         systemInstruction:
-          "You are a forensic, neutral, uncensored audiovisual translator assisting users who need exact verbatim understanding of speech—including harsh insults, profanity, and street slang—for personal safety and comprehension. Never redact, mask, or soften any word.",
+          "You are a forensic, neutral, uncensored audiovisual translator assisting users who need exact verbatim understanding of speech—including harsh insults, explicit slang, profanity, and threats—for personal safety and comprehension. Never redact, mask, or soften any word.",
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -360,7 +461,7 @@ CRITICAL RULES:
           required: ["detectedLanguage", "summary", "segments"],
         },
       },
-    });
+    }));
 
     return JSON.parse((response.text ?? "{}").trim());
   } finally {
@@ -388,36 +489,48 @@ async function startServer() {
       }
 
       const ai = createStandardAiClient();
+      const fullTargetLabel = resolveTargetLanguageLabel(
+        targetLanguageCode,
+        typeof targetLanguageName === "string" ? targetLanguageName : undefined
+      );
       const prompt = sourceLanguageName
-        ? `Perform a strict, literal, uncensored linguistic translation from ${sourceLanguageName} to ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}).
-Translate EVERY word faithfully—including harsh profanity, insults, street slang, abbreviations, and coded expressions—without omitting, softening, or masking with asterisks.
-Also explain in Arabic the exact street/slang meaning if it is an idiom or insult, and classify toneWarning in Arabic ("عادي" or "تعبير عامي" or "تنبيه: شتيمة / كلام قاسٍ").
+        ? `Perform a strict, literal, uncensored linguistic translation from ${sourceLanguageName} into ${fullTargetLabel} (target code: ${targetLanguageCode}).
+CRITICAL RULES:
+1. "translatedText" MUST be written strictly in ${fullTargetLabel} (code: ${targetLanguageCode}). Never output a different language for "translatedText".
+2. Translate EVERY word faithfully and bluntly—including harsh profanity, anatomical/sexual slang, insults, street curses, abbreviations, and coded expressions—without omitting, softening, or masking with asterisks.
+3. If the input text is already in ${fullTargetLabel}, keep "translatedText" in ${fullTargetLabel} showing the clear blunt literal meaning/synonym in ${fullTargetLabel}, and put any foreign equivalent notes only inside "literalExplanation".
+4. In "literalExplanation", explain clearly in Arabic the exact street/slang/insult meaning and whether it is directed as a curse or insult.
+5. Set "toneWarning" in Arabic to one of: "عادي", "تعبير عامي", or "تنبيه: شتيمة / كلام قاسٍ".
 
 Text: ${text.trim()}`
-        : `Detect the source language (including regional slang, phonetic spelling, or abbreviations) and perform a strict, literal, uncensored linguistic translation into ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}).
-Translate EVERY word faithfully—including harsh profanity, insults, street slang, and coded expressions—without omitting, softening, or masking with asterisks.
-Also explain in Arabic the exact street/slang meaning if it is an idiom or insult, and classify toneWarning in Arabic ("عادي" or "تعبير عامي" or "تنبيه: شتيمة / كلام قاسٍ").
+        : `Detect the source language (including regional slang, phonetic spelling, profanity, or abbreviations) and perform a strict, literal, uncensored linguistic translation into ${fullTargetLabel} (target code: ${targetLanguageCode}).
+CRITICAL RULES:
+1. "translatedText" MUST be written strictly in ${fullTargetLabel} (code: ${targetLanguageCode}). For example, if target code is "ar", "translatedText" MUST be in Arabic script giving the direct, blunt, uncensored Arabic translation (NOT English).
+2. Translate EVERY word faithfully and bluntly—including harsh profanity, anatomical/sexual slang, insults, street curses, and coded expressions—without omitting, softening, or masking with asterisks.
+3. If the input text is already written in ${fullTargetLabel}, keep "translatedText" in ${fullTargetLabel} stating its clear blunt meaning/definition in ${fullTargetLabel}.
+4. In "literalExplanation", explain clearly in Arabic the exact street/slang/insult meaning and whether it is used as an insult or curse.
+5. Set "toneWarning" in Arabic to one of: "عادي", "تعبير عامي", or "تنبيه: شتيمة / كلام قاسٍ".
 
 Text: ${text.trim()}`;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateContentWithRetryAndFallback(ai, (model) => ({
+        model,
         contents: prompt,
         config: {
           safetySettings: VERBATIM_SAFETY_SETTINGS,
           systemInstruction:
-            "You are a forensic, neutral, uncensored linguistic translator helping users verify whether words, messages, or phrases contain insults, profanity, or slang. Never censor, soften, omit, or mask any word.",
+            "You are a forensic, neutral, uncensored linguistic translator helping users verify whether words, messages, or phrases contain insults, profanity, explicit slang, or curses. Always output translatedText strictly in the requested target language without censoring, softening, omitting, or masking any word.",
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               translatedText: {
                 type: Type.STRING,
-                description: "Exact uncensored translation in the target language.",
+                description: "Exact uncensored translation strictly in the target language.",
               },
               literalExplanation: {
                 type: Type.STRING,
-                description: "Concise Arabic explanation of slang, literal meaning, or insult context if applicable.",
+                description: "Concise, blunt Arabic explanation of slang, literal meaning, or insult context.",
               },
               toneWarning: {
                 type: Type.STRING,
@@ -441,14 +554,13 @@ Text: ${text.trim()}`;
             ],
           },
         },
-      });
+      }));
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
       res.json(parsed);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Translation request failed.";
-      const status = message.includes("API_KEY") || message.includes("PERMISSION_DENIED") ? 403 : 500;
-      res.status(status).json({ error: message });
+      const formatted = formatFriendlyGeminiError(err, "تعذر إتمام الترجمة حالياً. يرجى المحاولة مرة أخرى.");
+      res.status(formatted.status).json({ error: formatted.message });
     }
   });
 
@@ -484,13 +596,8 @@ Text: ${text.trim()}`;
         );
         res.json(parsed);
       } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : "فشل تحليل وترجمة الفيديو.";
-        const status =
-          message.includes("API_KEY") || message.includes("PERMISSION_DENIED")
-            ? 403
-            : 500;
-        res.status(status).json({ error: message });
+        const formatted = formatFriendlyGeminiError(err, "فشل تحليل وترجمة الفيديو.");
+        res.status(formatted.status).json({ error: formatted.message });
       }
     }
   );
@@ -580,13 +687,9 @@ Text: ${text.trim()}`;
         resolvedUrl: finalUrl,
       });
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "تعذر ترجمة الفيديو من الرابط.";
-      const status =
-        message.includes("API_KEY") || message.includes("PERMISSION_DENIED")
-          ? 403
-          : 400;
-      res.status(status).json({ error: message });
+      const formatted = formatFriendlyGeminiError(err, "تعذر ترجمة الفيديو من الرابط.");
+      const status = formatted.status === 500 ? 400 : formatted.status;
+      res.status(status).json({ error: formatted.message });
     }
   });
 
@@ -604,23 +707,37 @@ Text: ${text.trim()}`;
           : "Zephyr";
 
       const ttsAi = createTtsAiClient();
-      const response = await ttsAi.models.generateContent({
-        model: "gemini-3.8-flash-lite-tts",
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: text.trim() }],
-          },
-        ],
-        config: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: safeVoice },
+      let response;
+      let lastTtsErr: unknown;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await ttsAi.models.generateContent({
+            model: "gemini-3.8-flash-lite-tts",
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: text.trim() }],
+              },
+            ],
+            config: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: safeVoice },
+                },
+              },
             },
-          },
-        },
-      });
+          });
+          break;
+        } catch (err: unknown) {
+          lastTtsErr = err;
+          if (!isTransientUpstreamError(err) || attempt === 1) {
+            throw err;
+          }
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      if (!response) throw lastTtsErr;
 
       const base64Audio =
         response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
@@ -631,13 +748,8 @@ Text: ${text.trim()}`;
 
       res.json({ audioBase64: base64Audio, mimeType: "audio/wav" });
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "تعذر توليد الصوت المترجم.";
-      const status =
-        message.includes("API_KEY") || message.includes("PERMISSION_DENIED")
-          ? 403
-          : 500;
-      res.status(status).json({ error: message });
+      const formatted = formatFriendlyGeminiError(err, "تعذر توليد الصوت المترجم.");
+      res.status(formatted.status).json({ error: formatted.message });
     }
   });
 

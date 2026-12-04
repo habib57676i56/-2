@@ -16,6 +16,7 @@ import {
   QuickPhrase,
   TranslationTurn,
 } from "../types/translator";
+import { speakTranslatedText } from "../utils/speakText";
 
 interface PhrasebookViewProps {
   targetLanguage: LanguageOption;
@@ -30,6 +31,10 @@ interface TextTranslationResult {
   toneWarning: string;
   pronunciation: string;
   detectedLanguage: string;
+  targetCode: string;
+  targetArabicName: string;
+  targetBcp47: string;
+  targetDir: "rtl" | "ltr";
 }
 
 export function PhrasebookView({
@@ -53,10 +58,12 @@ export function PhrasebookView({
   const runTextTranslation = async (textToTranslate: string) => {
     const trimmed = textToTranslate.trim();
     if (!trimmed) return;
+    const reqTarget = targetLanguage;
 
     setIsTranslating(true);
     setError(null);
     setSavedFlag(false);
+    setResult(null);
 
     try {
       const response = await fetch("/api/translate-text", {
@@ -64,8 +71,8 @@ export function PhrasebookView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: trimmed,
-          targetLanguageCode: targetLanguage.code,
-          targetLanguageName: targetLanguage.nativeName,
+          targetLanguageCode: reqTarget.code,
+          targetLanguageName: reqTarget.nativeName,
         }),
       });
       const data = await response.json();
@@ -79,6 +86,10 @@ export function PhrasebookView({
         toneWarning: data.toneWarning || "عادي",
         pronunciation: data.pronunciation || "",
         detectedLanguage: data.detectedLanguage || "كشف تلقائي",
+        targetCode: reqTarget.code,
+        targetArabicName: reqTarget.arabicName,
+        targetBcp47: reqTarget.bcp47,
+        targetDir: reqTarget.dir,
       });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع.");
@@ -100,12 +111,8 @@ export function PhrasebookView({
   };
 
   const handleSpeakResult = () => {
-    if (!result?.translatedText || typeof window === "undefined") return;
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(result.translatedText);
-    utterance.lang = targetLanguage.bcp47;
-    window.speechSynthesis.speak(utterance);
+    if (!result?.translatedText) return;
+    void speakTranslatedText(result.translatedText, result.targetBcp47);
   };
 
   const handleCopy = async () => {
@@ -125,8 +132,8 @@ export function PhrasebookView({
       inputText: result.sourceText,
       outputText: result.translatedText,
       sourceLabel: result.detectedLanguage || "كشف تلقائي",
-      targetCode: targetLanguage.code,
-      targetName: targetLanguage.arabicName,
+      targetCode: result.targetCode,
+      targetName: result.targetArabicName,
       isFavorite: true,
       mode: "text",
       pronunciation: result.pronunciation,
@@ -206,7 +213,7 @@ export function PhrasebookView({
           <div className="p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
-                {result.detectedLanguage} · {targetLanguage.arabicName}
+                {result.detectedLanguage} · {result.targetArabicName}
               </span>
               <span
                 className={`inline-flex items-center gap-1 font-semibold ${
@@ -221,7 +228,7 @@ export function PhrasebookView({
             </div>
 
             <p
-              dir={targetLanguage.dir}
+              dir={result.targetDir}
               className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed"
             >
               {result.translatedText}

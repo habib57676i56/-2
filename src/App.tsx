@@ -48,6 +48,7 @@ import {
   VoiceName,
   getLanguageByCode,
 } from "./types/translator";
+import { speakTranslatedText } from "./utils/speakText";
 
 function formatDuration(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -68,8 +69,8 @@ export default function App() {
     return true;
   });
 
-  // Live Interpreter target language
-  const [targetCode, setTargetCode] = useState<string>("en");
+  // Live Interpreter target language (default to Arabic for translating foreign speech/videos/words into Arabic)
+  const [targetCode, setTargetCode] = useState<string>("ar");
 
   // Conversation mode pair
   const [langACode, setLangACode] = useState<string>("ar");
@@ -107,6 +108,10 @@ export default function App() {
     toneWarning: string;
     pronunciation: string;
     detectedLanguage: string;
+    targetCode: string;
+    targetArabicName: string;
+    targetBcp47: string;
+    targetDir: "rtl" | "ltr";
   } | null>(null);
 
   const feedRef = useRef<HTMLDivElement | null>(null);
@@ -346,28 +351,26 @@ export default function App() {
   };
 
   const handleSpeakTurn = (turn: TranslationTurn) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const lang = getLanguageByCode(turn.targetCode);
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(turn.outputText);
-    utterance.lang = lang.bcp47;
-    window.speechSynthesis.speak(utterance);
+    void speakTranslatedText(turn.outputText, lang.bcp47, voiceName);
   };
 
   const runQuickWordTranslation = async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
+    const reqTarget = targetLanguage;
     setIsQuickTranslating(true);
     setQuickError(null);
     setQuickSaved(false);
+    setQuickResult(null);
     try {
       const response = await fetch("/api/translate-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: trimmed,
-          targetLanguageCode: targetLanguage.code,
-          targetLanguageName: targetLanguage.nativeName,
+          targetLanguageCode: reqTarget.code,
+          targetLanguageName: reqTarget.nativeName,
         }),
       });
       const data = await response.json();
@@ -381,6 +384,10 @@ export default function App() {
         toneWarning: data.toneWarning || "عادي",
         pronunciation: data.pronunciation || "",
         detectedLanguage: data.detectedLanguage || "كشف تلقائي",
+        targetCode: reqTarget.code,
+        targetArabicName: reqTarget.arabicName,
+        targetBcp47: reqTarget.bcp47,
+        targetDir: reqTarget.dir,
       });
     } catch (err: unknown) {
       setQuickError(err instanceof Error ? err.message : "حدث خطأ أثناء الترجمة.");
@@ -403,12 +410,12 @@ export default function App() {
   };
 
   const handleSpeakQuickResult = () => {
-    if (!quickResult?.translatedText || typeof window === "undefined") return;
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(quickResult.translatedText);
-    utterance.lang = targetLanguage.bcp47;
-    window.speechSynthesis.speak(utterance);
+    if (!quickResult?.translatedText) return;
+    void speakTranslatedText(
+      quickResult.translatedText,
+      quickResult.targetBcp47,
+      voiceName
+    );
   };
 
   const activePickerCode =
@@ -427,7 +434,7 @@ export default function App() {
 
   const quickLanguageChips = useMemo(
     () =>
-      ["en", "ar", "fr", "es", "de", "tr"].map((code) =>
+      ["ar", "en", "tr", "fr", "es", "de"].map((code) =>
         getLanguageByCode(code)
       ),
     []
@@ -843,7 +850,7 @@ export default function App() {
                           <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
                             <span>{quickResult.detectedLanguage}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{targetLanguage.arabicName}</span>
+                            <span>{quickResult.targetArabicName}</span>
                             <span aria-hidden="true">·</span>
                             <span
                               className={`inline-flex items-center gap-1 font-semibold ${
@@ -867,7 +874,7 @@ export default function App() {
                         </div>
 
                         <p
-                          dir={targetLanguage.dir}
+                          dir={quickResult.targetDir}
                           className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 leading-relaxed"
                         >
                           {quickResult.translatedText}
@@ -917,8 +924,8 @@ export default function App() {
                                 inputText: quickResult.sourceText,
                                 outputText: quickResult.translatedText,
                                 sourceLabel: quickResult.detectedLanguage || "كشف تلقائي",
-                                targetCode: targetLanguage.code,
-                                targetName: targetLanguage.arabicName,
+                                targetCode: quickResult.targetCode,
+                                targetName: quickResult.targetArabicName,
                                 isFavorite: true,
                                 mode: "text",
                                 pronunciation: quickResult.pronunciation,

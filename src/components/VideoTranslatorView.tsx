@@ -30,6 +30,7 @@ import {
   float32ToPcm16Base64,
   pcm24kBase64ToAudioBuffer,
 } from "../utils/audioEngine";
+import { speakTranslatedText, stopSpokenAudio } from "../utils/speakText";
 
 interface VideoTranslatorViewProps {
   targetLanguage: LanguageOption;
@@ -102,10 +103,13 @@ export function VideoTranslatorView({
   const [subtitleResult, setSubtitleResult] =
     useState<VideoTranslationResult | null>(null);
   const [showOriginalOverlay, setShowOriginalOverlay] = useState<boolean>(true);
+  const [autoSpeakSubtitles, setAutoSpeakSubtitles] = useState<boolean>(false);
+  const [speakingSegmentIdx, setSpeakingSegmentIdx] = useState<number | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [isGeneratingDub, setIsGeneratingDub] = useState<boolean>(false);
   const [dubAudioUrl, setDubAudioUrl] = useState<string | null>(null);
   const [savedSummary, setSavedSummary] = useState<boolean>(false);
+  const lastAutoSpokenKeyRef = useRef<string>("");
 
   // Local <video> Live Stream state
   const [liveState, setLiveState] = useState<
@@ -236,6 +240,12 @@ export function VideoTranslatorView({
   }, [dubAudioUrl]);
 
   useEffect(() => {
+    return () => {
+      stopSpokenAudio();
+    };
+  }, []);
+
+  useEffect(() => {
     if (playbackGainRef.current && liveState === "streaming") {
       playbackGainRef.current.gain.value = dimOriginalAudio ? 0.1 : 0;
     }
@@ -319,6 +329,35 @@ export function VideoTranslatorView({
       ) ?? null
     );
   }, [subtitleResult, currentTime]);
+
+  const speakTranslatedSegment = useCallback(
+    async (text: string, idx: number | null = null) => {
+      const clean = text.trim();
+      if (!clean) return;
+      setSpeakingSegmentIdx(idx);
+      try {
+        await speakTranslatedText(clean, targetLanguage.bcp47, voiceName);
+      } finally {
+        setSpeakingSegmentIdx(null);
+      }
+    },
+    [targetLanguage.bcp47, voiceName]
+  );
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!autoSpeakSubtitles || !activeSubtitle || !videoEl || videoEl.paused) {
+      if (videoEl && !autoSpeakSubtitles) {
+        videoEl.volume = 1;
+      }
+      return;
+    }
+    videoEl.volume = 0.15;
+    const key = `${activeSubtitle.startSeconds}-${activeSubtitle.translatedText}`;
+    if (lastAutoSpokenKeyRef.current === key) return;
+    lastAutoSpokenKeyRef.current = key;
+    speakTranslatedSegment(activeSubtitle.translatedText, null);
+  }, [activeSubtitle, autoSpeakSubtitles, speakTranslatedSegment]);
 
   const scheduleAudioChunk = useCallback((base64Audio: string) => {
     const ctx = outputCtxRef.current;
@@ -741,7 +780,17 @@ export function VideoTranslatorView({
               >
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span>صوت التبويب</span>
-                  <span className="font-mono-tabular">{seg.timestamp}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => speakTranslatedSegment(seg.output, null)}
+                      aria-label="نطق الترجمة"
+                      className="p-1.5 rounded-lg bg-white dark:bg-[#181E26] text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="font-mono-tabular">{seg.timestamp}</span>
+                  </div>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                   {seg.input}
@@ -964,17 +1013,27 @@ export function VideoTranslatorView({
               {liveChunks.map((chunk) => (
                 <div
                   key={chunk.id}
-                  className="p-3 rounded-2xl bg-slate-50 dark:bg-[#222B36] space-y-1"
+                  className="p-3 rounded-2xl bg-slate-50 dark:bg-[#222B36] flex items-start justify-between gap-2"
                 >
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {chunk.input}
-                  </p>
-                  <p
-                    dir={targetLanguage.dir}
-                    className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                  <div className="space-y-1 flex-1 min-w-0">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {chunk.input}
+                    </p>
+                    <p
+                      dir={targetLanguage.dir}
+                      className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                    >
+                      {chunk.output}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speakTranslatedSegment(chunk.output, null)}
+                    aria-label="نطق الترجمة"
+                    className="min-h-[36px] min-w-[36px] rounded-xl bg-white dark:bg-[#181E26] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400 shrink-0"
                   >
-                    {chunk.output}
-                  </p>
+                    <Volume2 className="w-4 h-4" />
+                  </button>
                 </div>
               ))}
             </div>
@@ -1004,6 +1063,21 @@ export function VideoTranslatorView({
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
+                onClick={() => {
+                  lastAutoSpokenKeyRef.current = "";
+                  setAutoSpeakSubtitles((prev) => !prev);
+                }}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  autoSpeakSubtitles
+                    ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
+                    : "bg-slate-100 dark:bg-[#222B36] text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                }`}
+              >
+                <Volume2 className="w-4 h-4" />
+                <span>{autoSpeakSubtitles ? "إيقاف النطق التلقائي" : "نطق تلقائي مع الفيديو"}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowOriginalOverlay((prev) => !prev)}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
               >
@@ -1028,7 +1102,7 @@ export function VideoTranslatorView({
                 ) : (
                   <Volume2 className="w-4 h-4" />
                 )}
-                <span>دبلجة صوتية</span>
+                <span>دبلجة كاملة</span>
               </button>
               <button
                 type="button"
@@ -1061,23 +1135,26 @@ export function VideoTranslatorView({
               const isCurrent =
                 currentTime >= seg.startSeconds &&
                 currentTime <= seg.endSeconds + 0.3;
+              const isSpeakingRow = speakingSegmentIdx === idx;
               return (
-                <button
+                <div
                   key={`${seg.startSeconds}-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    if (videoRef.current) {
-                      videoRef.current.currentTime = seg.startSeconds;
-                      videoRef.current.play().catch(() => {});
-                    }
-                  }}
-                  className={`w-full px-4 py-3 text-right flex items-start justify-between gap-4 transition-colors ${
+                  className={`w-full px-4 py-3 flex items-start justify-between gap-3 transition-colors ${
                     isCurrent
                       ? "bg-teal-50/90 dark:bg-teal-950/35"
                       : "hover:bg-slate-50 dark:hover:bg-[#222B36]/60"
                   }`}
                 >
-                  <div className="space-y-1 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (videoRef.current) {
+                        videoRef.current.currentTime = seg.startSeconds;
+                        videoRef.current.play().catch(() => {});
+                      }
+                    }}
+                    className="space-y-1 flex-1 min-w-0 text-right"
+                  >
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {seg.originalText}
                     </p>
@@ -1091,25 +1168,43 @@ export function VideoTranslatorView({
                     >
                       {seg.translatedText}
                     </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
-                    <div className="flex items-center gap-1.5 text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
-                      <Play className="w-3 h-3" />
-                      <span>{formatClock(seg.startSeconds)}</span>
+                  </button>
+                  <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => speakTranslatedSegment(seg.translatedText, idx)}
+                      aria-label="نطق هذا المقطع"
+                      className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors ${
+                        isSpeakingRow
+                          ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
+                          : "bg-slate-100 dark:bg-[#222B36] text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
+                      }`}
+                    >
+                      {isSpeakingRow ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
+                    <div className="flex flex-col items-end gap-1">
+                      <div className="flex items-center gap-1.5 text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
+                        <Play className="w-3 h-3" />
+                        <span>{formatClock(seg.startSeconds)}</span>
+                      </div>
+                      {seg.toneTag && seg.toneTag !== "عادي" && (
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            seg.toneTag.includes("شتيمة") || seg.toneTag.includes("قاس")
+                              ? "text-rose-700 dark:text-rose-300"
+                              : "text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          {seg.toneTag}
+                        </span>
+                      )}
                     </div>
-                    {seg.toneTag && seg.toneTag !== "عادي" && (
-                      <span
-                        className={`text-[11px] font-semibold ${
-                          seg.toneTag.includes("شتيمة") || seg.toneTag.includes("قاس")
-                            ? "text-rose-700 dark:text-rose-300"
-                            : "text-amber-700 dark:text-amber-300"
-                        }`}
-                      >
-                        {seg.toneTag}
-                      </span>
-                    )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
