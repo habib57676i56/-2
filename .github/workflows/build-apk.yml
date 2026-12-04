@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: "رابط خادم التطبيق المنشور (اختياري)"
+        description: "App server URL (optional)"
         required: false
         type: string
 
@@ -36,7 +36,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android 35 SDK & build tools
+      - name: Install Android 35 SDK and build tools
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDK_BIN=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)
@@ -77,7 +77,7 @@ jobs:
               console.log("Configured Capacitor server.url:", targetUrl);
             } else {
               delete cfg.server;
-              console.log("Packaging local dist bundle with zero-config default API endpoint.");
+              console.log("Packaging local dist bundle with default API endpoint.");
             }
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
@@ -89,7 +89,6 @@ jobs:
           fi
           node -e '
             const fs = require("fs");
-            const path = require("path");
 
             const manifestPath = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(manifestPath, "utf8");
@@ -105,30 +104,30 @@ jobs:
               if (!xml.includes(p)) {
                 xml = xml.replace(
                   "<application",
-                  `    <uses-permission android:name="${p}" />\n    <application`
+                  "    <uses-permission android:name=\"" + p + "\" />\n    <application"
                 );
               }
             }
             fs.writeFileSync(manifestPath, xml, "utf8");
 
-            const mainActivityPath = path.join(
-              "android/app/src/main/java/com/turjuman/live/MainActivity.java"
-            );
+            const mainActivityPath = "android/app/src/main/java/com/turjuman/live/MainActivity.java";
             if (fs.existsSync(mainActivityPath)) {
-              const javaCode = `package com.turjuman.live;
-
-import android.os.Bundle;
-import androidx.core.view.WindowCompat;
-import com.getcapacitor.BridgeActivity;
-
-public class MainActivity extends BridgeActivity {
-  @Override
-  public void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-  }
-}
-`;
+              const javaCode = [
+                "package com.turjuman.live;",
+                "",
+                "import android.os.Bundle;",
+                "import androidx.core.view.WindowCompat;",
+                "import com.getcapacitor.BridgeActivity;",
+                "",
+                "public class MainActivity extends BridgeActivity {",
+                "  @Override",
+                "  public void onCreate(Bundle savedInstanceState) {",
+                "    super.onCreate(savedInstanceState);",
+                "    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);",
+                "  }",
+                "}",
+                ""
+              ].join("\n");
               fs.writeFileSync(mainActivityPath, javaCode, "utf8");
             }
           '
@@ -155,10 +154,8 @@ public class MainActivity extends BridgeActivity {
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}.${{ github.run_attempt }}
-          name: "ترجمان لايف APK — الإصدار v1.0.${{ github.run_number }}"
-          body: |
-            تم بناء ملف تطبيق أندرويد تلقائياً للتجربة والتثبيت المباشر خارج Google Play.
-            - قم بتنزيل ملف `.apk` المرفق أدناه وتثبيته مباشرة على هاتفك أندرويد.
+          name: "Turjuman Live APK v1.0.${{ github.run_number }}"
+          body: "Android APK built automatically. Download the attached .apk file and install it on your phone."
           files: release-apk/*.apk
           draft: false
           prerelease: false
