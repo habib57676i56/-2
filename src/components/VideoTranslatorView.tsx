@@ -30,6 +30,7 @@ import {
   float32ToPcm16Base64,
   pcm24kBase64ToAudioBuffer,
 } from "../utils/audioEngine";
+import { fetchApiJson } from "../utils/apiClient";
 import { speakTranslatedText, stopSpokenAudio } from "../utils/speakText";
 
 interface VideoTranslatorViewProps {
@@ -286,7 +287,12 @@ export function VideoTranslatorView({
     setSavedSummary(false);
 
     try {
-      const response = await fetch("/api/translate-video-url", {
+      const data = await fetchApiJson<{
+        detectedLanguage: string;
+        summary: string;
+        segments: VideoSubtitleSegment[];
+        resolvedUrl?: string;
+      }>("/api/translate-video-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -295,10 +301,6 @@ export function VideoTranslatorView({
           targetName: targetLanguage.nativeName,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "تعذر ترجمة الفيديو من هذا الرابط.");
-      }
 
       setSubtitleResult({
         detectedLanguage: data.detectedLanguage,
@@ -553,17 +555,15 @@ export function VideoTranslatorView({
         targetName: targetLanguage.nativeName,
         mimeType: videoFile.type || "video/mp4",
       });
-      const response = await fetch(`/api/translate-video?${params.toString()}`, {
-        method: "POST",
-        headers: { "Content-Type": videoFile.type || "video/mp4" },
-        body: videoFile,
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "تعذر ترجمة ملف الفيديو.");
-      }
-      setSubtitleResult(data as VideoTranslationResult);
+      const data = await fetchApiJson<VideoTranslationResult>(
+        `/api/translate-video?${params.toString()}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": videoFile.type || "video/mp4" },
+          body: videoFile,
+        }
+      );
+      setSubtitleResult(data);
     } catch (err: unknown) {
       setAnalysisError(
         err instanceof Error ? err.message : "فشل تحليل الفيديو حالياً."
@@ -584,16 +584,18 @@ export function VideoTranslatorView({
     setAnalysisError(null);
 
     try {
-      const response = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: fullTranslatedScript,
-          voiceName,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.audioBase64) {
+      const data = await fetchApiJson<{ audioBase64?: string; error?: string }>(
+        "/api/tts",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: fullTranslatedScript,
+            voiceName,
+          }),
+        }
+      );
+      if (!data.audioBase64) {
         throw new Error(data.error || "تعذر توليد الدبلجة الصوتية.");
       }
 
@@ -650,9 +652,9 @@ export function VideoTranslatorView({
   return (
     <div className="space-y-4">
       {/* Header & Target Language Bar */}
-      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="glass-panel rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] flex items-center justify-center text-teal-700 dark:text-teal-400 shrink-0">
+          <div className="glass-subsurface w-11 h-11 rounded-2xl flex items-center justify-center text-teal-700 dark:text-teal-400 shrink-0">
             <Film className="w-5 h-5" />
           </div>
           <div>
@@ -668,7 +670,7 @@ export function VideoTranslatorView({
         <button
           type="button"
           onClick={onOpenTargetPicker}
-          className="min-h-[44px] px-4 py-2 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800/70 hover:bg-teal-100/70 dark:hover:bg-teal-900/40 flex items-center justify-between gap-2 text-xs font-bold text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-4 py-2 rounded-2xl bg-teal-500/12 border border-teal-500/30 hover:bg-teal-500/20 flex items-center justify-between gap-2 text-xs font-bold text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0"
         >
           <span>ترجمة إلى: {targetLanguage.arabicName}</span>
           <ChevronDown className="w-4 h-4 text-teal-700 dark:text-teal-300" />
@@ -676,7 +678,7 @@ export function VideoTranslatorView({
       </div>
 
       {/* ZERO-UPLOAD METHOD 1: Live Capture Any Website / Browser Tab */}
-      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-3.5">
+      <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -695,10 +697,10 @@ export function VideoTranslatorView({
                   ? () => tabCapture.startTabCapture(targetLanguage.code, voiceName)
                   : tabCapture.stopTabCapture
               }
-              className={`min-h-[48px] px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
+              className={`min-h-[48px] px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-all whitespace-nowrap active:scale-[0.98] ${
                 tabCapture.captureState !== "idle"
-                  ? "bg-rose-600 hover:bg-rose-700 text-white"
-                  : "bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950"
+                  ? "bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/20"
+                  : "glass-accent text-white dark:text-slate-950"
               }`}
             >
               {tabCapture.captureState === "connecting" ? (
@@ -723,7 +725,7 @@ export function VideoTranslatorView({
                     ? tabCapture.closePiP()
                     : tabCapture.openFloatingSubtitles(targetLanguage.dir)
                 }
-                className="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="glass-subsurface min-h-[48px] px-3.5 py-2.5 rounded-2xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-all whitespace-nowrap"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>{tabCapture.isPiPOpen ? "إغلاق العائمة" : "نافذة عائمة"}</span>
@@ -733,13 +735,13 @@ export function VideoTranslatorView({
         </div>
 
         {tabCapture.captureError && (
-          <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+          <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
             {tabCapture.captureError}
           </div>
         )}
 
         {tabCapture.captureState === "capturing" && (
-          <div className="p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-2">
+          <div className="glass-subsurface p-4 rounded-2xl space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-teal-700 dark:text-teal-300">
                 متصل · يتم التقاط وترجمة صوت الفيديو مباشرة
@@ -776,7 +778,7 @@ export function VideoTranslatorView({
             {tabCapture.capturedHistory.map((seg) => (
               <div
                 key={seg.id}
-                className="p-3 rounded-2xl bg-slate-50 dark:bg-[#222B36]/70 space-y-1"
+                className="glass-subsurface p-3 rounded-2xl space-y-1"
               >
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span>صوت التبويب</span>
@@ -785,7 +787,7 @@ export function VideoTranslatorView({
                       type="button"
                       onClick={() => speakTranslatedSegment(seg.output, null)}
                       aria-label="نطق الترجمة"
-                      className="p-1.5 rounded-lg bg-white dark:bg-[#181E26] text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
+                      className="glass-subsurface p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
@@ -808,7 +810,7 @@ export function VideoTranslatorView({
       </div>
 
       {/* ZERO-UPLOAD METHOD 2: Paste Video Link */}
-      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+      <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2">
           <Link2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -827,13 +829,13 @@ export function VideoTranslatorView({
               value={pastedUrl}
               onChange={(e) => setPastedUrl(e.target.value)}
               placeholder="https://example.com/video.mp4"
-              className="flex-1 min-h-[48px] px-4 rounded-2xl bg-slate-50 dark:bg-[#222B36] border border-slate-200/80 dark:border-slate-700/70 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/40"
+              className="glass-subsurface flex-1 min-h-[48px] px-4 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
             />
             <button
               type="button"
               onClick={handlePasteFromClipboard}
               aria-label="لصق من الحافظة"
-              className="min-h-[48px] px-3.5 rounded-2xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="glass-subsurface min-h-[48px] px-3.5 rounded-2xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
             >
               <ClipboardPaste className="w-4 h-4" />
               <span>لصق</span>
@@ -842,7 +844,7 @@ export function VideoTranslatorView({
           <button
             type="submit"
             disabled={isTranslatingUrl || !pastedUrl.trim()}
-            className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="glass-accent min-h-[48px] px-5 py-2.5 rounded-2xl text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-all whitespace-nowrap shrink-0 active:scale-[0.98]"
           >
             {isTranslatingUrl ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -859,7 +861,7 @@ export function VideoTranslatorView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5"
+            className="glass-subsurface min-h-[40px] px-3 py-1.5 rounded-xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-all"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>ملف من الجهاز</span>
@@ -879,7 +881,7 @@ export function VideoTranslatorView({
       {analysisError && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 leading-relaxed"
+          className="p-4 rounded-2xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300 leading-relaxed"
         >
           {analysisError}
         </div>
@@ -888,7 +890,7 @@ export function VideoTranslatorView({
       {/* Video Player & Subtitle Controls (shown when local video OR pasted direct URL video is loaded) */}
       {videoUrl && (
         <div className="space-y-4">
-          <div className="bg-black rounded-3xl overflow-hidden border border-slate-200/80 dark:border-slate-800 relative">
+          <div className="bg-black rounded-3xl overflow-hidden border border-white/15 relative shadow-xl">
             <video
               ref={videoRef}
               src={videoUrl}
@@ -906,7 +908,7 @@ export function VideoTranslatorView({
             activeSubtitle ? (
               <div className="pointer-events-none absolute inset-x-3 bottom-14 flex flex-col items-center gap-1.5 text-center">
                 {liveState === "streaming" ? (
-                  <div className="max-w-xl px-4 py-2 rounded-2xl bg-black/80 backdrop-blur-xs text-white space-y-1">
+                  <div className="max-w-xl px-4 py-2 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-white space-y-1">
                     {liveInputText && (
                       <p className="text-xs text-slate-300 leading-snug">
                         {liveInputText}
@@ -923,7 +925,7 @@ export function VideoTranslatorView({
                   </div>
                 ) : (
                   activeSubtitle && (
-                    <div className="max-w-xl px-4 py-2 rounded-2xl bg-black/80 backdrop-blur-xs text-white space-y-1">
+                    <div className="max-w-xl px-4 py-2 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-white space-y-1">
                       {showOriginalOverlay && (
                         <p className="text-xs text-slate-300 leading-snug">
                           {activeSubtitle.originalText}
@@ -943,7 +945,7 @@ export function VideoTranslatorView({
           </div>
 
           {videoFile && (
-            <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-3">
+            <div className="glass-panel rounded-3xl p-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -952,10 +954,10 @@ export function VideoTranslatorView({
                       ? startLiveVideoStream
                       : stopLiveVideoStream
                   }
-                  className={`min-h-[48px] px-4 py-2.5 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
+                  className={`min-h-[48px] px-4 py-2.5 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
                     liveState !== "idle"
-                      ? "bg-rose-600 hover:bg-rose-700 text-white"
-                      : "bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950"
+                      ? "bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/20"
+                      : "glass-accent text-white dark:text-slate-950"
                   }`}
                 >
                   {liveState === "connecting" ? (
@@ -976,7 +978,7 @@ export function VideoTranslatorView({
                   type="button"
                   onClick={handleGenerateFullSubtitles}
                   disabled={isAnalyzing}
-                  className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+                  className="glass-subsurface min-h-[48px] px-4 py-2.5 rounded-2xl hover:opacity-90 text-slate-900 dark:text-slate-100 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-all"
                 >
                   {isAnalyzing ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -992,14 +994,14 @@ export function VideoTranslatorView({
               </div>
 
               {liveState === "streaming" && (
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-200/50 dark:border-white/10">
                   <span className="text-xs text-teal-700 dark:text-teal-300 font-semibold">
                     يتم بث وترجمة صوت الفيديو مباشرة إلى {targetLanguage.arabicName}
                   </span>
                   <button
                     type="button"
                     onClick={() => setDimOriginalAudio((prev) => !prev)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold"
+                    className="glass-subsurface min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold"
                   >
                     {dimOriginalAudio ? "خفت الصوت الأصلي" : "الصوت الأصلي مرفوع"}
                   </button>
@@ -1009,11 +1011,11 @@ export function VideoTranslatorView({
           )}
 
           {liveChunks.length > 0 && (
-            <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-2.5">
+            <div className="glass-panel rounded-3xl p-4 space-y-2.5">
               {liveChunks.map((chunk) => (
                 <div
                   key={chunk.id}
-                  className="p-3 rounded-2xl bg-slate-50 dark:bg-[#222B36] flex items-start justify-between gap-2"
+                  className="glass-subsurface p-3 rounded-2xl flex items-start justify-between gap-2"
                 >
                   <div className="space-y-1 flex-1 min-w-0">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1030,7 +1032,7 @@ export function VideoTranslatorView({
                     type="button"
                     onClick={() => speakTranslatedSegment(chunk.output, null)}
                     aria-label="نطق الترجمة"
-                    className="min-h-[36px] min-w-[36px] rounded-xl bg-white dark:bg-[#181E26] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400 shrink-0"
+                    className="glass-subsurface min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400 shrink-0"
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -1043,7 +1045,7 @@ export function VideoTranslatorView({
 
       {/* Full Subtitle Timeline & Export Card (works for both URL and local video) */}
       {subtitleResult && (
-        <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+        <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -1067,10 +1069,10 @@ export function VideoTranslatorView({
                   lastAutoSpokenKeyRef.current = "";
                   setAutoSpeakSubtitles((prev) => !prev);
                 }}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
                   autoSpeakSubtitles
-                    ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
-                    : "bg-slate-100 dark:bg-[#222B36] text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                    ? "glass-accent text-white dark:text-slate-950"
+                    : "glass-subsurface text-slate-800 dark:text-slate-100 hover:opacity-90"
                 }`}
               >
                 <Volume2 className="w-4 h-4" />
@@ -1079,14 +1081,14 @@ export function VideoTranslatorView({
               <button
                 type="button"
                 onClick={() => setShowOriginalOverlay((prev) => !prev)}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 transition-all whitespace-nowrap"
               >
                 {showOriginalOverlay ? "إخفاء الأصل" : "إظهار الأصل"}
               </button>
               <button
                 type="button"
                 onClick={handleDownloadSrt}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 flex items-center gap-1.5 transition-all whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
                 <span>تنزيل SRT</span>
@@ -1095,7 +1097,7 @@ export function VideoTranslatorView({
                 type="button"
                 onClick={handleGenerateDubbing}
                 disabled={isGeneratingDub}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-colors whitespace-nowrap"
+                className="glass-accent min-h-[44px] px-3.5 py-2 rounded-xl text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-all whitespace-nowrap"
               >
                 {isGeneratingDub ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1108,7 +1110,7 @@ export function VideoTranslatorView({
                 type="button"
                 onClick={handleSaveVideoSummary}
                 aria-label="حفظ ترجمة الفيديو"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-[#222B36] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="glass-subsurface min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:opacity-90 transition-all"
               >
                 <Bookmark
                   className={`w-4 h-4 ${
@@ -1122,7 +1124,7 @@ export function VideoTranslatorView({
           </div>
 
           {dubAudioUrl && (
-            <div className="p-3.5 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="glass-subsurface p-3.5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
                 الدبلجة الصوتية المترجمة ({voiceName}):
               </span>
@@ -1130,7 +1132,7 @@ export function VideoTranslatorView({
             </div>
           )}
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto rounded-2xl border border-slate-100 dark:border-slate-800">
+          <div className="glass-subsurface divide-y divide-slate-200/50 dark:divide-white/10 max-h-80 overflow-y-auto rounded-2xl">
             {subtitleResult.segments.map((seg, idx) => {
               const isCurrent =
                 currentTime >= seg.startSeconds &&
@@ -1141,8 +1143,8 @@ export function VideoTranslatorView({
                   key={`${seg.startSeconds}-${idx}`}
                   className={`w-full px-4 py-3 flex items-start justify-between gap-3 transition-colors ${
                     isCurrent
-                      ? "bg-teal-50/90 dark:bg-teal-950/35"
-                      : "hover:bg-slate-50 dark:hover:bg-[#222B36]/60"
+                      ? "bg-teal-500/15"
+                      : "hover:bg-white/40 dark:hover:bg-white/5"
                   }`}
                 >
                   <button
@@ -1174,10 +1176,10 @@ export function VideoTranslatorView({
                       type="button"
                       onClick={() => speakTranslatedSegment(seg.translatedText, idx)}
                       aria-label="نطق هذا المقطع"
-                      className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors ${
+                      className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-all ${
                         isSpeakingRow
-                          ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
-                          : "bg-slate-100 dark:bg-[#222B36] text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
+                          ? "glass-accent text-white dark:text-slate-950"
+                          : "glass-subsurface text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
                       }`}
                     >
                       {isSpeakingRow ? (

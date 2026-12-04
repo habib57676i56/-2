@@ -16,6 +16,7 @@ import {
   QuickPhrase,
   TranslationTurn,
 } from "../types/translator";
+import { fetchApiJson } from "../utils/apiClient";
 import { speakTranslatedText } from "../utils/speakText";
 
 interface PhrasebookViewProps {
@@ -66,7 +67,13 @@ export function PhrasebookView({
     setResult(null);
 
     try {
-      const response = await fetch("/api/translate-text", {
+      const data = await fetchApiJson<{
+        translatedText?: string;
+        literalExplanation?: string;
+        toneWarning?: string;
+        pronunciation?: string;
+        detectedLanguage?: string;
+      }>("/api/translate-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -75,10 +82,6 @@ export function PhrasebookView({
           targetLanguageName: reqTarget.nativeName,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "تعذر ترجمة النص حالياً.");
-      }
       setResult({
         sourceText: trimmed,
         translatedText: data.translatedText || "",
@@ -151,7 +154,7 @@ export function PhrasebookView({
   return (
     <div className="space-y-5">
       {/* Custom Text Input Card */}
-      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+      <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
             ترجمة حرفية فورية للكلمات والعبارات
@@ -159,7 +162,7 @@ export function PhrasebookView({
           <button
             type="button"
             onClick={onOpenTargetPicker}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+            className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 transition-all whitespace-nowrap shrink-0"
           >
             إلى: {targetLanguage.arabicName}
           </button>
@@ -177,13 +180,13 @@ export function PhrasebookView({
             value={customText}
             onChange={(e) => setCustomText(e.target.value)}
             placeholder="اكتب أي كلمة، شتيمة، أو تعبير عامي للترجمة الحرفية..."
-            className="flex-1 min-h-[48px] px-4 rounded-2xl bg-slate-50 dark:bg-[#222B36] border border-slate-200/80 dark:border-slate-700/70 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/40"
+            className="glass-subsurface flex-1 min-h-[48px] px-4 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
           />
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handlePasteAndTranslate}
-              className="min-h-[48px] px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap"
+              className="glass-subsurface min-h-[48px] px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.98]"
             >
               <ClipboardPaste className="w-4 h-4" />
               <span>لصق وترجمة</span>
@@ -191,7 +194,7 @@ export function PhrasebookView({
             <button
               type="submit"
               disabled={isTranslating || !customText.trim()}
-              className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="glass-accent min-h-[48px] px-5 py-2.5 rounded-2xl text-white dark:text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition-all active:scale-[0.98] whitespace-nowrap"
             >
               {isTranslating ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -204,13 +207,13 @@ export function PhrasebookView({
         </form>
 
         {error && (
-          <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300">
+          <div className="p-3.5 rounded-2xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-200">
             {error}
           </div>
         )}
 
         {result && (
-          <div className="p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-3">
+          <div className="glass-subsurface p-4 rounded-2xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
                 {result.detectedLanguage} · {result.targetArabicName}
@@ -295,10 +298,10 @@ export function PhrasebookView({
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.id)}
-              className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? "bg-slate-900 text-white dark:bg-teal-500 dark:text-slate-950"
-                  : "bg-white dark:bg-[#181E26] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-[#222B36]"
+                  ? "glass-accent text-white dark:text-slate-950"
+                  : "glass-panel text-slate-700 dark:text-slate-200 hover:opacity-90"
               }`}
             >
               {cat.label}
@@ -308,7 +311,7 @@ export function PhrasebookView({
       </div>
 
       {/* Quick Phrase Tap Rows */}
-      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+      <div className="glass-panel rounded-3xl divide-y divide-slate-200/50 dark:divide-white/10 overflow-hidden">
         {visiblePhrases.map((phrase) => (
           <button
             key={phrase.id}
@@ -317,7 +320,7 @@ export function PhrasebookView({
               setCustomText(phrase.arabic);
               runTextTranslation(phrase.arabic);
             }}
-            className="w-full min-h-[60px] px-5 py-3.5 flex items-center justify-between gap-4 text-right hover:bg-slate-50 dark:hover:bg-[#222B36]/60 transition-colors"
+            className="w-full min-h-[60px] px-5 py-3.5 flex items-center justify-between gap-4 text-right hover:bg-white/40 dark:hover:bg-white/5 transition-colors"
           >
             <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
               {phrase.arabic}

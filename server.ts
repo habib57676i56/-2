@@ -182,6 +182,21 @@ async function generateContentWithRetryAndFallback(
   throw lastError;
 }
 
+function extractJsonPayload<T>(rawText: string | undefined): T {
+  const cleaned = (rawText ?? "{}")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  const slice =
+    firstBrace !== -1 && lastBrace > firstBrace
+      ? cleaned.slice(firstBrace, lastBrace + 1)
+      : cleaned;
+  return JSON.parse(slice || "{}") as T;
+}
+
 type LiveSession = Awaited<ReturnType<GoogleGenAI["live"]["connect"]>>;
 
 interface ClientControlMessage {
@@ -463,7 +478,7 @@ CRITICAL RULES:
       },
     }));
 
-    return JSON.parse((response.text ?? "{}").trim());
+    return extractJsonPayload<Record<string, unknown>>(response.text);
   } finally {
     if (uploadedFileName) {
       ai.files.delete({ name: uploadedFileName }).catch(() => {});
@@ -474,6 +489,10 @@ CRITICAL RULES:
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true });
+  });
 
   // Quick text & phrase translation endpoint using gemini-4-hydrogen
   app.post("/api/translate-text", async (req, res) => {
@@ -556,7 +575,7 @@ Text: ${text.trim()}`;
         },
       }));
 
-      const parsed = JSON.parse((response.text ?? "{}").trim());
+      const parsed = extractJsonPayload<Record<string, unknown>>(response.text);
       res.json(parsed);
     } catch (err: unknown) {
       const formatted = formatFriendlyGeminiError(err, "تعذر إتمام الترجمة حالياً. يرجى المحاولة مرة أخرى.");
@@ -753,6 +772,27 @@ Text: ${text.trim()}`;
     }
   });
 
+  // Guarantee /api/* requests always respond with JSON rather than falling through to SPA HTML
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "المسار المطلوب غير موجود." });
+  });
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith("/api/")) {
+        const msg = err instanceof Error ? err.message : "خطأ غير متوقع في الخادم.";
+        res.status(500).json({ error: msg });
+        return;
+      }
+      next(err);
+    }
+  );
+
   const httpServer = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 
@@ -781,7 +821,7 @@ Text: ${text.trim()}`;
   } else {
     const distDir = path.resolve(__dirname, "dist");
     app.use(express.static(distDir));
-    app.get("/{*path}", (_req, res) => {
+    app.use((_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
     });
   }

@@ -55,7 +55,7 @@ export function AndroidInstallModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/55 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="تثبيت التطبيق وتصدير APK للأندرويد"
@@ -63,12 +63,12 @@ export function AndroidInstallModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg bg-white dark:bg-[#181E26] rounded-t-3xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
+      <div className="glass-panel w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[88vh] overflow-hidden">
         <div className="sm:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+          <div className="w-10 h-1.5 rounded-full bg-slate-400/50 dark:bg-white/20" />
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200/50 dark:border-white/10">
           <div className="flex items-center gap-2.5">
             <Smartphone className="w-5 h-5 text-teal-600 dark:text-teal-400" />
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -79,7 +79,7 @@ export function AndroidInstallModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -87,7 +87,7 @@ export function AndroidInstallModal({
 
         <div className="p-5 space-y-5 overflow-y-auto">
           {/* Safety Guarantee */}
-          <div className="p-3.5 rounded-2xl bg-teal-50/80 dark:bg-teal-950/35 border border-teal-200/80 dark:border-teal-800/60 flex items-start gap-3">
+          <div className="p-3.5 rounded-2xl bg-teal-500/12 border border-teal-500/25 flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="text-xs font-bold text-teal-900 dark:text-teal-200">
@@ -100,7 +100,7 @@ export function AndroidInstallModal({
           </div>
 
           {/* Option 1: Direct Android WebAPK Install (No Play Store needed) */}
-          <div className="p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-3">
+          <div className="glass-subsurface p-4 rounded-2xl space-y-3">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               1. التثبيت المباشر على هاتفك (فوراً بدون Google Play)
             </h3>
@@ -113,7 +113,7 @@ export function AndroidInstallModal({
               <button
                 type="button"
                 onClick={onInstallPWA}
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="glass-accent w-full min-h-[48px] px-4 py-2.5 rounded-2xl text-white dark:text-slate-950 text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
                 <Download className="w-4 h-4" />
                 <span>تثبيت التطبيق على أندرويد الآن</span>
@@ -132,7 +132,7 @@ export function AndroidInstallModal({
           </div>
 
           {/* Option 2: Generate APK Package outside Google Play */}
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="glass-subsurface p-4 rounded-2xl space-y-3">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               2. استخراج ملف APK للتثبيت اليدوي خارج Google Play
             </h3>
@@ -146,12 +146,12 @@ export function AndroidInstallModal({
                 readOnly
                 value={appUrl}
                 dir="ltr"
-                className="flex-1 min-h-[44px] px-3 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-mono-tabular text-slate-800 dark:text-slate-200 focus:outline-none"
+                className="glass-subsurface flex-1 min-h-[44px] px-3 rounded-xl text-xs font-mono-tabular text-slate-800 dark:text-slate-200 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleCopyUrl}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="glass-accent min-h-[44px] px-3.5 py-2 rounded-xl text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
               >
                 {copiedUrl ? (
                   <Check className="w-4 h-4" />
@@ -185,7 +185,7 @@ export function AndroidInstallModal({
           </div>
 
           {/* Option 3: Automatic GitHub Releases APK Build */}
-          <div className="p-4 rounded-2xl border border-teal-200/80 dark:border-teal-800/70 bg-teal-50/40 dark:bg-teal-950/20 space-y-2.5">
+          <div className="p-4 rounded-2xl border border-teal-500/25 bg-teal-500/10 space-y-2.5">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               3. البناء التلقائي لملف APK في الإصدارات (GitHub Releases)
             </h3>

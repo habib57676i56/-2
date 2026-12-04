@@ -48,6 +48,7 @@ import {
   VoiceName,
   getLanguageByCode,
 } from "./types/translator";
+import { fetchApiJson } from "./utils/apiClient";
 import { speakTranslatedText } from "./utils/speakText";
 
 function formatDuration(totalSeconds: number): string {
@@ -364,7 +365,13 @@ export default function App() {
     setQuickSaved(false);
     setQuickResult(null);
     try {
-      const response = await fetch("/api/translate-text", {
+      const data = await fetchApiJson<{
+        translatedText?: string;
+        literalExplanation?: string;
+        toneWarning?: string;
+        pronunciation?: string;
+        detectedLanguage?: string;
+      }>("/api/translate-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -373,10 +380,6 @@ export default function App() {
           targetLanguageName: reqTarget.nativeName,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "تعذر ترجمة الكلمة حالياً.");
-      }
       setQuickResult({
         sourceText: trimmed,
         translatedText: data.translatedText || "",
@@ -445,7 +448,7 @@ export default function App() {
     return (
       <article
         key={turn.id}
-        className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-3 transition-colors"
+        className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3 transition-all"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -461,7 +464,7 @@ export default function App() {
               type="button"
               onClick={() => handleSpeakTurn(turn)}
               aria-label="إعادة نطق الترجمة"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-[#222B36] transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
             >
               <Volume2 className="w-4 h-4" />
             </button>
@@ -469,7 +472,7 @@ export default function App() {
               type="button"
               onClick={() => handleCopyText(turn.id, turn.outputText)}
               aria-label="نسخ الترجمة"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#222B36] transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
             >
               {copiedId === turn.id ? (
                 <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -481,7 +484,7 @@ export default function App() {
               type="button"
               onClick={() => toggleFavoriteTurn(turn.id)}
               aria-label={turn.isFavorite ? "إزالة من المحفوظات" : "حفظ الترجمة"}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-[#222B36] transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-400 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
             >
               <Bookmark
                 className={`w-4 h-4 ${
@@ -495,7 +498,7 @@ export default function App() {
               type="button"
               onClick={() => deleteTurn(turn.id)}
               aria-label="حذف السجل"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-[#222B36] transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -506,7 +509,7 @@ export default function App() {
           {turn.inputText}
         </p>
 
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="pt-2 border-t border-slate-200/50 dark:border-white/10">
           <p
             dir={outLang.dir}
             className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed"
@@ -524,9 +527,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#F4F6F9] dark:bg-[#0F1318] text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh flex flex-col liquid-canvas text-slate-900 dark:text-slate-100">
       {/* 3-Zone Top Bar (56px height) */}
-      <header className="sticky top-0 z-30 h-14 bg-white/90 dark:bg-[#181E26]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+      <header className="sticky top-0 z-30 h-14 glass-chrome border-b">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
@@ -605,7 +608,7 @@ export default function App() {
               type="button"
               onClick={() => setIsSettingsOpen(true)}
               aria-label="إعدادات الصوت والمظهر"
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+              className="glass-subsurface min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 flex items-center gap-2 transition-all whitespace-nowrap shrink-0"
             >
               <Settings className="w-4 h-4" />
               <span>الإعدادات</span>
@@ -617,7 +620,7 @@ export default function App() {
       {/* Main Content Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 pb-24 md:pb-8">
         {/* Quick Top Action Strip: Instant Site/Video Capture + Paste Link + Android APK */}
-        <div className="mb-4 bg-white dark:bg-[#181E26] rounded-2xl border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="glass-panel mb-4 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -626,10 +629,10 @@ export default function App() {
                   ? tabCapture.startTabCapture(targetLanguage.code, voiceName)
                   : tabCapture.stopTabCapture()
               }
-              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 tabCapture.captureState !== "idle"
-                  ? "bg-rose-600 hover:bg-rose-700 text-white"
-                  : "bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950"
+                  ? "bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/20"
+                  : "glass-accent text-white dark:text-slate-950"
               }`}
             >
               <Radio className="w-4 h-4" />
@@ -643,7 +646,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleTabChange("video")}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
             >
               <Link2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
               <span>لصق رابط فيديو</span>
@@ -658,7 +661,7 @@ export default function App() {
                       ? tabCapture.closePiP()
                       : tabCapture.openFloatingSubtitles(targetLanguage.dir)
                   }
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-xs font-semibold text-teal-800 dark:text-teal-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-teal-500/15 border border-teal-500/30 text-xs font-semibold text-teal-800 dark:text-teal-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>{tabCapture.isPiPOpen ? "إغلاق العائمة" : "نافذة عائمة"}</span>
@@ -669,7 +672,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setIsInstallModalOpen(true)}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#EBF1F8] dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl hover:opacity-90 text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
           >
             {pwa.isInstallable ? (
               <Download className="w-4 h-4 text-teal-700 dark:text-teal-400" />
@@ -684,7 +687,7 @@ export default function App() {
         {tabCapture.captureError && activeTab !== "video" && (
           <div
             role="alert"
-            className="mb-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-2xl p-3.5 flex items-start justify-between gap-3"
+            className="mb-4 bg-amber-500/12 border border-amber-500/25 backdrop-blur-md rounded-2xl p-3.5 flex items-start justify-between gap-3"
           >
             <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
               {tabCapture.captureError}
@@ -701,7 +704,7 @@ export default function App() {
 
         {/* Live Tab Audio Capture Strip (visible across all tabs while capturing) */}
         {tabCapture.captureState === "capturing" && activeTab !== "video" && (
-          <div className="mb-4 bg-white dark:bg-[#181E26] rounded-2xl border border-teal-500/40 p-3.5 flex flex-col gap-1.5">
+          <div className="glass-panel mb-4 rounded-2xl border-teal-500/40 p-3.5 flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs text-teal-700 dark:text-teal-300 font-semibold">
               <span>بث مباشر لصوت التبويب · إلى {targetLanguage.arabicName}</span>
               <button
@@ -728,7 +731,7 @@ export default function App() {
             {errorMessage && (
               <div
                 role="alert"
-                className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl p-4 flex items-start justify-between gap-3"
+                className="bg-rose-500/12 border border-rose-500/25 backdrop-blur-md rounded-2xl p-4 flex items-start justify-between gap-3"
               >
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-rose-800 dark:text-rose-200">
@@ -741,7 +744,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setErrorMessage(null)}
-                  className="min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-500/15 transition-colors whitespace-nowrap shrink-0"
                 >
                   إغلاق
                 </button>
@@ -752,8 +755,8 @@ export default function App() {
             {activeTab === "live" && (
               <>
                 {/* Language Pair Bar */}
-                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36]">
+                <div className="glass-panel rounded-3xl p-3 sm:p-4 flex items-center justify-between gap-3">
+                  <div className="glass-subsurface flex-1 min-w-0 px-3 py-2 rounded-2xl">
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       لغة المتحدث
                     </p>
@@ -769,7 +772,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setPickerContext("liveTarget")}
-                    className="flex-1 min-w-0 min-h-[54px] px-3.5 py-2 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800/70 hover:bg-teal-100/70 dark:hover:bg-teal-900/40 flex items-center justify-between gap-2 text-right transition-colors"
+                    className="flex-1 min-w-0 min-h-[54px] px-3.5 py-2 rounded-2xl bg-teal-500/12 border border-teal-500/30 hover:bg-teal-500/20 flex items-center justify-between gap-2 text-right transition-colors"
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] text-teal-700 dark:text-teal-300">
@@ -784,7 +787,7 @@ export default function App() {
                 </div>
 
                 {/* 1-Tap Instant Word / Insult / Slang Translator Bar */}
-                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 space-y-3">
+                <div className="glass-panel rounded-3xl p-3.5 sm:p-4 space-y-3">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -797,13 +800,13 @@ export default function App() {
                       value={quickWord}
                       onChange={(e) => setQuickWord(e.target.value)}
                       placeholder="اكتب أي كلمة، شتيمة، أو تعبير عامي واضغط ترجمة فورية..."
-                      className="flex-1 min-h-[46px] px-4 rounded-2xl bg-slate-50 dark:bg-[#222B36] border border-slate-200/80 dark:border-slate-700/70 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/40"
+                      className="glass-subsurface flex-1 min-h-[46px] px-4 rounded-2xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
                     />
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={handlePasteQuickWord}
-                        className="min-h-[46px] px-3.5 rounded-2xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                        className="glass-subsurface min-h-[46px] px-3.5 rounded-2xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
                       >
                         <ClipboardPaste className="w-4 h-4" />
                         <span>لصق وترجمة</span>
@@ -811,7 +814,7 @@ export default function App() {
                       <button
                         type="submit"
                         disabled={isQuickTranslating || !quickWord.trim()}
-                        className="min-h-[46px] px-4 rounded-2xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
+                        className="glass-accent min-h-[46px] px-4 rounded-2xl text-white dark:text-slate-950 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 transition-all active:scale-[0.98]"
                       >
                         {isQuickTranslating ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -824,13 +827,13 @@ export default function App() {
                   </form>
 
                   {quickError && (
-                    <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                    <div className="p-3 rounded-2xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
                       <span>{quickError}</span>
                       <button
                         type="button"
                         onClick={() => setQuickError(null)}
                         aria-label="إغلاق التنبيه"
-                        className="p-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/50 shrink-0"
+                        className="p-1 rounded-lg hover:bg-rose-500/15 shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -845,7 +848,7 @@ export default function App() {
                           quickResult.toneWarning.includes("تنبيه"))
                     );
                     return (
-                      <div className="p-3.5 sm:p-4 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] space-y-2.5">
+                      <div className="glass-subsurface p-3.5 sm:p-4 rounded-2xl space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
                             <span>{quickResult.detectedLanguage}</span>
@@ -867,7 +870,7 @@ export default function App() {
                             type="button"
                             onClick={() => setQuickResult(null)}
                             aria-label="إخفاء النتيجة"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-white/10"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -896,7 +899,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleSpeakQuickResult}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#181E26] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                            className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
                           >
                             <Volume2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                             <span>نطق</span>
@@ -906,7 +909,7 @@ export default function App() {
                             onClick={() =>
                               handleCopyText("quick-word-result", quickResult.translatedText)
                             }
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#181E26] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                            className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
                           >
                             {copiedId === "quick-word-result" ? (
                               <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -932,7 +935,7 @@ export default function App() {
                               });
                               setQuickSaved(true);
                             }}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#181E26] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                            className="glass-subsurface min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
                           >
                             <Bookmark
                               className={`w-4 h-4 ${
@@ -956,7 +959,7 @@ export default function App() {
                 >
                   {/* Active Streaming Turn */}
                   {(activeInputText || activeOutputText || isSessionLive) && (
-                    <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-teal-500/40 dark:border-teal-500/30 p-4 sm:p-5 space-y-3">
+                    <div className="glass-panel rounded-3xl border-teal-500/40 p-4 sm:p-5 space-y-3">
                       <div className="flex items-center justify-between text-xs text-teal-700 dark:text-teal-300">
                         <div className="flex items-center gap-2 font-semibold">
                           {connectionState === "listening" && (
@@ -984,7 +987,7 @@ export default function App() {
                         <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed min-h-[20px]">
                           {activeInputText || "تحدث الآن بأي لغة..."}
                         </p>
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="pt-2 border-t border-slate-200/50 dark:border-white/10">
                           <p
                             dir={targetLanguage.dir}
                             className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed min-h-[28px]"
@@ -1003,8 +1006,8 @@ export default function App() {
                     </div>
                   ) : (
                     !isSessionLive && (
-                      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-8 sm:p-12 text-center space-y-3">
-                        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] flex items-center justify-center text-teal-700 dark:text-teal-400">
+                      <div className="glass-panel rounded-3xl p-8 sm:p-12 text-center space-y-3">
+                        <div className="glass-subsurface w-14 h-14 mx-auto rounded-2xl flex items-center justify-center text-teal-700 dark:text-teal-400">
                           <Languages className="w-7 h-7" />
                         </div>
                         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 text-balance">
@@ -1019,7 +1022,7 @@ export default function App() {
                 </div>
 
                 {/* Thumb-Zone Android Live Mic Deck */}
-                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+                <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-4">
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       {connectionState === "listening"
@@ -1047,10 +1050,10 @@ export default function App() {
                       aria-label={
                         isPlaybackMuted ? "تشغيل صوت الترجمة" : "كتم صوت الترجمة"
                       }
-                      className={`min-h-[48px] min-w-[48px] px-4 rounded-2xl flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
+                      className={`min-h-[48px] min-w-[48px] px-4 rounded-2xl flex items-center justify-center gap-2 text-xs font-semibold transition-all ${
                         isPlaybackMuted
-                          ? "bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200"
-                          : "bg-slate-100 dark:bg-[#222B36] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          ? "bg-amber-500/20 border border-amber-500/35 text-amber-800 dark:text-amber-200"
+                          : "glass-subsurface text-slate-700 dark:text-slate-200 hover:opacity-90"
                       }`}
                     >
                       {isPlaybackMuted ? (
@@ -1069,10 +1072,10 @@ export default function App() {
                       aria-label={
                         isSessionLive ? "إيقاف الترجمة الفورية" : "بدء الترجمة الفورية"
                       }
-                      className={`w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-all ${
+                      className={`w-16 h-16 rounded-2xl flex items-center justify-center active:scale-95 transition-all ${
                         isSessionLive
-                          ? "bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20"
-                          : "bg-teal-700 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-slate-950 shadow-teal-700/25"
+                          ? "bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/25"
+                          : "glass-accent text-white dark:text-slate-950"
                       }`}
                     >
                       {isSessionLive ? (
@@ -1087,10 +1090,10 @@ export default function App() {
                       onClick={toggleMute}
                       disabled={!isSessionLive}
                       aria-label={isMuted ? "إلغاء كتم الميكروفون" : "كتم الميكروفون"}
-                      className={`min-h-[48px] min-w-[48px] px-4 rounded-2xl flex items-center justify-center gap-2 text-xs font-semibold transition-colors disabled:opacity-40 ${
+                      className={`min-h-[48px] min-w-[48px] px-4 rounded-2xl flex items-center justify-center gap-2 text-xs font-semibold transition-all disabled:opacity-40 ${
                         isMuted
-                          ? "bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200"
-                          : "bg-slate-100 dark:bg-[#222B36] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          ? "bg-amber-500/20 border border-amber-500/35 text-amber-800 dark:text-amber-200"
+                          : "glass-subsurface text-slate-700 dark:text-slate-200 hover:opacity-90"
                       }`}
                     >
                       {isMuted ? (
@@ -1110,11 +1113,11 @@ export default function App() {
             {/* TAB 2: TWO-WAY CONVERSATION MODE */}
             {activeTab === "conversation" && (
               <>
-                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 flex items-center justify-between gap-2">
+                <div className="glass-panel rounded-3xl p-3 sm:p-4 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setPickerContext("convA")}
-                    className="flex-1 min-w-0 min-h-[52px] px-3.5 py-2 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] hover:bg-slate-200/70 dark:hover:bg-slate-700/70 flex items-center justify-between gap-2 text-right transition-colors"
+                    className="glass-subsurface flex-1 min-w-0 min-h-[52px] px-3.5 py-2 rounded-2xl hover:opacity-90 flex items-center justify-between gap-2 text-right transition-all"
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1131,7 +1134,7 @@ export default function App() {
                     type="button"
                     onClick={handleSwapConversationLanguages}
                     aria-label="تبديل لغتي المحادثة"
-                    className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-[#222B36] hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 transition-colors shrink-0"
+                    className="glass-subsurface min-h-[44px] min-w-[44px] rounded-xl hover:opacity-90 flex items-center justify-center text-slate-700 dark:text-slate-200 transition-all shrink-0"
                   >
                     <ArrowLeftRight className="w-4 h-4" />
                   </button>
@@ -1139,7 +1142,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setPickerContext("convB")}
-                    className="flex-1 min-w-0 min-h-[52px] px-3.5 py-2 rounded-2xl bg-[#EBF1F8] dark:bg-[#222B36] hover:bg-slate-200/70 dark:hover:bg-slate-700/70 flex items-center justify-between gap-2 text-right transition-colors"
+                    className="glass-subsurface flex-1 min-w-0 min-h-[52px] px-3.5 py-2 rounded-2xl hover:opacity-90 flex items-center justify-between gap-2 text-right transition-all"
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1156,7 +1159,7 @@ export default function App() {
                 {/* Active Conversation Stream */}
                 <div className="space-y-3 min-h-[260px]">
                   {(activeInputText || activeOutputText || isSessionLive) && (
-                    <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-teal-500/40 p-4 sm:p-5 space-y-2.5">
+                    <div className="glass-panel rounded-3xl border-teal-500/40 p-4 sm:p-5 space-y-2.5">
                       <div className="flex items-center justify-between text-xs text-teal-700 dark:text-teal-300 font-semibold">
                         <span>
                           {activeSpeaker === "A"
@@ -1172,7 +1175,7 @@ export default function App() {
                       </p>
                       <p
                         dir={activeSpeaker === "A" ? langB.dir : langA.dir}
-                        className="text-lg font-semibold text-slate-900 dark:text-slate-100 pt-2 border-t border-slate-100 dark:border-slate-800"
+                        className="text-lg font-semibold text-slate-900 dark:text-slate-100 pt-2 border-t border-slate-200/50 dark:border-white/10"
                       >
                         {activeOutputText || "الترجمة الصوتية الفورية..."}
                       </p>
@@ -1185,7 +1188,7 @@ export default function App() {
                     </div>
                   ) : (
                     !isSessionLive && (
-                      <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-2">
+                      <div className="glass-panel rounded-3xl p-8 text-center space-y-2">
                         <p className="text-base font-bold text-slate-900 dark:text-slate-100">
                           وضع المحادثة الثنائية المباشرة
                         </p>
@@ -1198,7 +1201,7 @@ export default function App() {
                 </div>
 
                 {/* Dual-Speaker Thumb Deck */}
-                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-4">
+                <div className="glass-panel rounded-3xl p-4 space-y-4">
                   <AudioWaveform
                     isActive={connectionState === "listening"}
                     isMuted={isMuted}
@@ -1209,10 +1212,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleSpeakAs("A")}
-                      className={`min-h-[56px] px-4 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
+                      className={`min-h-[56px] px-4 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-all ${
                         isSessionLive && activeSpeaker === "A"
-                          ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
-                          : "bg-[#EBF1F8] dark:bg-[#222B36] text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          ? "glass-accent text-white dark:text-slate-950"
+                          : "glass-subsurface text-slate-900 dark:text-slate-100 hover:opacity-90"
                       }`}
                     >
                       <Mic className="w-5 h-5" />
@@ -1222,10 +1225,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleSpeakAs("B")}
-                      className={`min-h-[56px] px-4 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
+                      className={`min-h-[56px] px-4 py-3 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition-all ${
                         isSessionLive && activeSpeaker === "B"
-                          ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
-                          : "bg-[#EBF1F8] dark:bg-[#222B36] text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          ? "glass-accent text-white dark:text-slate-950"
+                          : "glass-subsurface text-slate-900 dark:text-slate-100 hover:opacity-90"
                       }`}
                     >
                       <Mic className="w-5 h-5" />
@@ -1237,7 +1240,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={stopSession}
-                      className="w-full min-h-[48px] rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                      className="w-full min-h-[48px] rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-lg shadow-rose-600/20"
                     >
                       <Square className="w-4 h-4 fill-current" />
                       <span>إنهاء المحادثة</span>
@@ -1270,7 +1273,7 @@ export default function App() {
             {/* TAB 4: SAVED FAVORITES */}
             {activeTab === "saved" && (
               <div className="space-y-4">
-                <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="glass-panel rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                       العبارات والترجمات المحفوظة
@@ -1285,12 +1288,12 @@ export default function App() {
                     value={savedSearch}
                     onChange={(e) => setSavedSearch(e.target.value)}
                     placeholder="بحث في المحفوظات..."
-                    className="min-h-[44px] px-4 rounded-xl bg-slate-100 dark:bg-[#222B36] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/40"
+                    className="glass-subsurface min-h-[44px] px-4 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
                   />
                 </div>
 
                 {savedTurns.length === 0 ? (
-                  <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-2">
+                  <div className="glass-panel rounded-3xl p-10 text-center space-y-2">
                     <Bookmark className="w-8 h-8 mx-auto text-slate-400" />
                     <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                       لا توجد ترجمات محفوظة بعد
@@ -1309,7 +1312,7 @@ export default function App() {
           {/* Desktop Companion Panel (4 cols) */}
           <aside className="hidden lg:flex lg:col-span-4 flex-col gap-4 sticky top-20">
             {/* Quick Target Language Switcher */}
-            <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-5 space-y-3.5">
+            <div className="glass-panel rounded-3xl p-5 space-y-3.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   لغات سريعة
@@ -1341,10 +1344,10 @@ export default function App() {
                           });
                         }
                       }}
-                      className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-right flex items-center justify-between transition-colors ${
+                      className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-right flex items-center justify-between transition-all ${
                         isCurrent
-                          ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950"
-                          : "bg-slate-100 dark:bg-[#222B36] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          ? "glass-accent text-white dark:text-slate-950"
+                          : "glass-subsurface text-slate-700 dark:text-slate-200 hover:opacity-90"
                       }`}
                     >
                       <span className="truncate">{lang.arabicName}</span>
@@ -1358,7 +1361,7 @@ export default function App() {
             </div>
 
             {/* Interpreter Voice & Audio Controls */}
-            <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-5 space-y-4">
+            <div className="glass-panel rounded-3xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   صوت المترجم والخيارات
@@ -1367,7 +1370,7 @@ export default function App() {
                   type="button"
                   onClick={() => setIsDark((prev) => !prev)}
                   aria-label="تبديل المظهر"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-[#222B36] flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                  className="glass-subsurface min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:opacity-90 transition-all"
                 >
                   {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
@@ -1381,10 +1384,10 @@ export default function App() {
                       key={v.id}
                       type="button"
                       onClick={() => handleChangeVoice(v.id)}
-                      className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-right transition-colors ${
+                      className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-right transition-all ${
                         selected
-                          ? "bg-slate-900 text-white dark:bg-teal-500 dark:text-slate-950"
-                          : "bg-slate-100 dark:bg-[#222B36] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
+                          ? "glass-accent text-white dark:text-slate-950"
+                          : "glass-subsurface text-slate-700 dark:text-slate-200 hover:opacity-90"
                       }`}
                     >
                       {v.arabicName} · {v.id}
@@ -1393,7 +1396,7 @@ export default function App() {
                 })}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="pt-2 border-t border-slate-200/50 dark:border-white/10 flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   إعادة نطق لغة الهدف
                 </span>
@@ -1405,7 +1408,7 @@ export default function App() {
                   className={`min-h-[44px] min-w-[52px] px-1 flex items-center rounded-full transition-colors shrink-0 ${
                     echoTargetLanguage
                       ? "bg-teal-600 dark:bg-teal-500 justify-end"
-                      : "bg-slate-200 dark:bg-slate-700 justify-start"
+                      : "bg-slate-300/70 dark:bg-white/15 justify-start"
                   }`}
                 >
                   <span className="w-6 h-6 rounded-full bg-white shadow-xs block mx-0.5" />
@@ -1414,7 +1417,7 @@ export default function App() {
             </div>
 
             {/* Session Transcript Actions */}
-            <div className="bg-white dark:bg-[#181E26] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-5 space-y-3">
+            <div className="glass-panel rounded-3xl p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   سجل الجلسة
@@ -1428,7 +1431,7 @@ export default function App() {
                   type="button"
                   onClick={handleCopyAllTranscript}
                   disabled={turns.length === 0}
-                  className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="glass-subsurface flex-1 min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 hover:opacity-90 disabled:opacity-40 flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
                 >
                   {copiedAll ? (
                     <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -1441,7 +1444,7 @@ export default function App() {
                   type="button"
                   onClick={clearHistory}
                   disabled={turns.every((t) => t.isFavorite)}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#222B36] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 disabled:opacity-40 transition-colors whitespace-nowrap"
+                  className="glass-subsurface min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-40 transition-all whitespace-nowrap"
                 >
                   مسح السجل
                 </button>
@@ -1454,7 +1457,7 @@ export default function App() {
       {/* Mobile Fixed Bottom Navigation Bar (64px height, <=15% total sticky height) */}
       <nav
         aria-label="شريط التنقل السفلي"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-[#181E26]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 glass-chrome border-t"
       >
         <div className="grid grid-cols-5 h-full">
           <button

@@ -1,4 +1,5 @@
 import { VoiceName } from "../types/translator";
+import { fetchApiJson } from "./apiClient";
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
@@ -28,13 +29,16 @@ export async function speakTranslatedText(
   stopSpokenAudio();
 
   try {
-    const response = await fetch("/api/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: clean, voiceName }),
-    });
-    const data = await response.json();
-    if (response.ok && data.audioBase64) {
+    const data = await fetchApiJson<{ audioBase64?: string }>(
+      "/api/tts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, voiceName }),
+      },
+      1
+    );
+    if (data.audioBase64) {
       const binary = atob(data.audioBase64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) {
