@@ -1,0 +1,799 @@
+import "dotenv/config";
+import dns from "dns/promises";
+import express from "express";
+import http from "http";
+import net from "net";
+import path from "path";
+import { fileURLToPath } from "url";
+import { WebSocketServer, WebSocket } from "ws";
+import { GoogleGenAI, LiveServerMessage, Modality, Type } from "@google/genai";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const ALLOWED_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Zephyr"]);
+
+function getApiKey(): string {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) {
+    throw new Error("GEMINI_API_KEY is not configured in the server environment.");
+  }
+  return key;
+}
+
+function createStandardAiClient() {
+  return new GoogleGenAI({
+    apiKey: getApiKey(),
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
+function createLiveAiClient() {
+  return new GoogleGenAI({
+    apiKey: getApiKey(),
+    apiVersion: "v1beta",
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
+function createTtsAiClient() {
+  return new GoogleGenAI({
+    apiKey: getApiKey(),
+    apiVersion: "v1beta",
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
+type LiveSession = Awaited<ReturnType<GoogleGenAI["live"]["connect"]>>;
+
+interface ClientControlMessage {
+  type: "start" | "reconfigure" | "audio" | "stop";
+  targetLanguageCode?: string;
+  voiceName?: string;
+  echoTargetLanguage?: boolean;
+  audio?: string;
+}
+
+function sendJson(ws: WebSocket, payload: Record<string, unknown>) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  const normalized = ip.toLowerCase();
+  if (normalized.startsWith("::ffff:")) {
+    return isPrivateOrReservedIp(normalized.slice(7));
+  }
+  const version = net.isIP(normalized);
+  if (version === 4) {
+    const parts = normalized.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (version === 6) {
+    if (normalized === "::" || normalized === "::1") return true;
+    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true;
+    if (normalized.startsWith("fe8") || normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb")) {
+      return true;
+    }
+    if (normalized.startsWith("ff")) return true;
+    return false;
+  }
+  return true;
+}
+
+async function assertPublicHttpUrl(rawUrl: string): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("الرابط غير صالح. يرجى التأكد من كتابة رابط يبدأ بـ https://");
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("يُسمح فقط بروابط الويب الآمنة (HTTP / HTTPS).");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("الروابط التي تحتوي على بيانات اعتماد غير مسموحة.");
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    throw new Error("هذا العنوان غير مسموح بالوصول إليه.");
+  }
+
+  if (net.isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      throw new Error("عناوين الشبكة الداخلية غير مسموحة.");
+    }
+    return parsed;
+  }
+
+  const resolved = await dns.lookup(host, { all: true });
+  if (!resolved.length || resolved.some((entry) => isPrivateOrReservedIp(entry.address))) {
+    throw new Error("تعذر التحقق من أمان وجهة الرابط.");
+  }
+
+  return parsed;
+}
+
+async function safeFetchMediaResponse(initialUrl: string): Promise<{ response: Response; finalUrl: string }> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop < 4; hop++) {
+    const validated = await assertPublicHttpUrl(currentUrl);
+    const response = await fetch(validated.toString(), {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(20000),
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36",
+      },
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) {
+        throw new Error("تعذر متابعة إعادة التوجيه للرابط.");
+      }
+      currentUrl = new URL(location, validated).toString();
+      continue;
+    }
+
+    return { response, finalUrl: validated.toString() };
+  }
+  throw new Error("تجاوز الرابط الحد الأقصى لإعادة التوجيه.");
+}
+
+async function readResponseWithLimit(response: Response, maxBytes: number): Promise<Buffer> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length > maxBytes) {
+      throw new Error("حجم ملف الفيديو يتجاوز الحد المسموح (32 ميجابايت).");
+    }
+    return buf;
+  }
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        reader.cancel().catch(() => {});
+        throw new Error("حجم ملف الفيديو يتجاوز الحد المسموح (32 ميجابايت).");
+      }
+      chunks.push(value);
+    }
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+}
+
+function extractDirectVideoMetaUrl(htmlSnippet: string, baseUrl: string): string | null {
+  const metaMatch = htmlSnippet.match(
+    /<meta[^>]+(?:property=["']og:video(?::secure_url)?["']|name=["']twitter:player:stream["'])[^>]+content=["']([^"']+)["']/i
+  );
+  const candidate = metaMatch?.[1]?.trim();
+  if (!candidate) return null;
+  try {
+    const resolved = new URL(candidate, baseUrl);
+    if (/\.(mp4|webm|mov|m4a|mp3)(\?|$)/i.test(resolved.pathname)) {
+      return resolved.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function analyzeMediaBufferWithGemini(
+  mediaBuffer: Buffer,
+  safeMime: string,
+  targetCode: string,
+  targetName: string
+) {
+  const ai = createStandardAiClient();
+  let uploadedFileName: string | null = null;
+
+  try {
+    let mediaPart:
+      | { inlineData: { mimeType: string; data: string } }
+      | { fileData: { fileUri: string; mimeType: string } };
+
+    if (mediaBuffer.length <= 16 * 1024 * 1024) {
+      mediaPart = {
+        inlineData: {
+          mimeType: safeMime,
+          data: mediaBuffer.toString("base64"),
+        },
+      };
+    } else {
+      const uploaded = await ai.files.upload({
+        file: new Blob([new Uint8Array(mediaBuffer)], { type: safeMime }),
+        config: { mimeType: safeMime },
+      });
+      uploadedFileName = uploaded.name ?? null;
+
+      let fileState = uploaded.state;
+      let fileUri = uploaded.uri;
+      let attempts = 0;
+      while (fileState === "PROCESSING" && uploadedFileName && attempts < 20) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const check = await ai.files.get({ name: uploadedFileName });
+        fileState = check.state;
+        fileUri = check.uri;
+        attempts += 1;
+      }
+
+      if (!fileUri || fileState === "FAILED") {
+        throw new Error("تعذر معالجة ملف الفيديو على الخادم.");
+      }
+
+      mediaPart = {
+        fileData: {
+          fileUri,
+          mimeType: safeMime,
+        },
+      };
+    }
+
+    const prompt = `Listen carefully to all spoken dialogue and audio in this media and also note any important on-screen text.
+Create accurate, chronological subtitle segments from start to finish, translated naturally into ${targetName} (${targetCode}).
+Keep each subtitle segment concise (1-2 natural spoken sentences) with accurate startSeconds and endSeconds timestamps so they synchronize cleanly during playback.
+Also provide the detected source language name and a brief 1-sentence summary in ${targetName}.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-4-hydrogen",
+      contents: {
+        parts: [mediaPart, { text: prompt }],
+      },
+      config: {
+        systemInstruction:
+          "You are a professional audiovisual subtitle translator. Always output accurate timestamps in seconds and natural translations.",
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            detectedLanguage: {
+              type: Type.STRING,
+              description: "Detected primary spoken language in the media.",
+            },
+            summary: {
+              type: Type.STRING,
+              description: "Brief 1-sentence summary in the target language.",
+            },
+            segments: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  startSeconds: {
+                    type: Type.NUMBER,
+                    description: "Segment start timestamp in seconds.",
+                  },
+                  endSeconds: {
+                    type: Type.NUMBER,
+                    description: "Segment end timestamp in seconds.",
+                  },
+                  originalText: {
+                    type: Type.STRING,
+                    description: "Transcribed original spoken words.",
+                  },
+                  translatedText: {
+                    type: Type.STRING,
+                    description: "Natural translation in the target language.",
+                  },
+                },
+                required: [
+                  "startSeconds",
+                  "endSeconds",
+                  "originalText",
+                  "translatedText",
+                ],
+              },
+            },
+          },
+          required: ["detectedLanguage", "summary", "segments"],
+        },
+      },
+    });
+
+    return JSON.parse((response.text ?? "{}").trim());
+  } finally {
+    if (uploadedFileName) {
+      ai.files.delete({ name: uploadedFileName }).catch(() => {});
+    }
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: "1mb" }));
+
+  // Quick text & phrase translation endpoint using gemini-4-hydrogen
+  app.post("/api/translate-text", async (req, res) => {
+    try {
+      const { text, targetLanguageName, targetLanguageCode, sourceLanguageName } = req.body ?? {};
+      if (typeof text !== "string" || !text.trim()) {
+        res.status(400).json({ error: "Text is required for translation." });
+        return;
+      }
+      if (typeof targetLanguageCode !== "string" || !targetLanguageCode.trim()) {
+        res.status(400).json({ error: "Target language code is required." });
+        return;
+      }
+
+      const ai = createStandardAiClient();
+      const prompt = sourceLanguageName
+        ? `Translate the following text from ${sourceLanguageName} to ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}). Provide a natural spoken translation and a concise phonetic pronunciation guide readable by an Arabic/international speaker.\n\nText: ${text.trim()}`
+        : `Detect the source language of the following text and translate it naturally into ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}). Provide the translation, detected source language name, and a concise phonetic pronunciation guide.\n\nText: ${text.trim()}`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: prompt,
+        config: {
+          systemInstruction:
+            "You are a precise bilingual interpreter. Return only accurate natural translations and phonetic pronunciation guides.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              translatedText: {
+                type: Type.STRING,
+                description: "The translated phrase in the target language.",
+              },
+              pronunciation: {
+                type: Type.STRING,
+                description: "Short phonetic guide for speaking the translation aloud.",
+              },
+              detectedLanguage: {
+                type: Type.STRING,
+                description: "The detected source language name.",
+              },
+            },
+            required: ["translatedText", "pronunciation", "detectedLanguage"],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? "{}").trim());
+      res.json(parsed);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Translation request failed.";
+      const status = message.includes("API_KEY") || message.includes("PERMISSION_DENIED") ? 403 : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Video subtitle extraction & translation endpoint
+  app.post(
+    "/api/translate-video",
+    express.raw({ type: "*/*", limit: "40mb" }),
+    async (req, res) => {
+      const videoBuffer = req.body as Buffer;
+      if (!Buffer.isBuffer(videoBuffer) || videoBuffer.length === 0) {
+        res.status(400).json({ error: "يرجى إرفاق ملف فيديو صالح للترجمة." });
+        return;
+      }
+
+      const targetCode = String(req.query.targetCode || "ar").trim();
+      const targetName = String(req.query.targetName || "Arabic").trim();
+      const rawMime = String(
+        req.query.mimeType || req.headers["content-type"] || "video/mp4"
+      )
+        .split(";")[0]
+        .trim();
+      const safeMime =
+        rawMime.startsWith("video/") || rawMime.startsWith("audio/")
+          ? rawMime
+          : "video/mp4";
+
+      try {
+        const parsed = await analyzeMediaBufferWithGemini(
+          videoBuffer,
+          safeMime,
+          targetCode,
+          targetName
+        );
+        res.json(parsed);
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "فشل تحليل وترجمة الفيديو.";
+        const status =
+          message.includes("API_KEY") || message.includes("PERMISSION_DENIED")
+            ? 403
+            : 500;
+        res.status(status).json({ error: message });
+      }
+    }
+  );
+
+  // Translate video from a pasted public URL (no upload required)
+  app.post("/api/translate-video-url", async (req, res) => {
+    try {
+      const { url, targetCode, targetName } = req.body ?? {};
+      if (typeof url !== "string" || !url.trim()) {
+        res.status(400).json({ error: "يرجى لصق رابط الفيديو أولاً." });
+        return;
+      }
+
+      const safeTargetCode = String(targetCode || "ar").trim();
+      const safeTargetName = String(targetName || "Arabic").trim();
+      const MAX_URL_BYTES = 32 * 1024 * 1024;
+
+      let { response, finalUrl } = await safeFetchMediaResponse(url.trim());
+      if (!response.ok) {
+        res.status(400).json({
+          error: "تعذر الوصول إلى هذا الرابط. تأكد أن الفيديو عام ومباشر.",
+        });
+        return;
+      }
+
+      let contentType = (response.headers.get("content-type") || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+
+      if (contentType.includes("text/html")) {
+        const htmlSnippet = (
+          await readResponseWithLimit(response, 512 * 1024)
+        ).toString("utf8");
+        const directMetaMedia = extractDirectVideoMetaUrl(htmlSnippet, finalUrl);
+        if (!directMetaMedia) {
+          res.status(422).json({
+            error:
+              "هذا الموقع يحمي البث المباشر ولا يتيح قراءة ملف الفيديو من الرابط. شغّل الفيديو في تبويب آخر واضغط على «التقاط صوت أي موقع» من الأعلى لترجمته فوراً بدون تحميل.",
+          });
+          return;
+        }
+        const retry = await safeFetchMediaResponse(directMetaMedia);
+        if (!retry.response.ok) {
+          res.status(422).json({
+            error:
+              "تعذر سحب بث الفيديو من الصفحة. استخدم «التقاط صوت أي موقع» لترجمته فورياً أثناء المشاهدة.",
+          });
+          return;
+        }
+        response = retry.response;
+        finalUrl = retry.finalUrl;
+        contentType = (response.headers.get("content-type") || "")
+          .split(";")[0]
+          .trim()
+          .toLowerCase();
+      }
+
+      const isMedia =
+        contentType.startsWith("video/") ||
+        contentType.startsWith("audio/") ||
+        /\.(mp4|webm|mov|mp3|m4a|ogg)(\?|$)/i.test(finalUrl);
+
+      if (!isMedia) {
+        res.status(422).json({
+          error:
+            "الرابط لا يشير إلى ملف فيديو مباشر. شغّل الفيديو في تبويب آخر واستخدم «التقاط صوت أي موقع» لترجمته فوراً.",
+        });
+        return;
+      }
+
+      const safeMime =
+        contentType.startsWith("video/") || contentType.startsWith("audio/")
+          ? contentType
+          : "video/mp4";
+
+      const mediaBuffer = await readResponseWithLimit(response, MAX_URL_BYTES);
+      const parsed = await analyzeMediaBufferWithGemini(
+        mediaBuffer,
+        safeMime,
+        safeTargetCode,
+        safeTargetName
+      );
+
+      res.json({
+        ...parsed,
+        resolvedUrl: finalUrl,
+      });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "تعذر ترجمة الفيديو من الرابط.";
+      const status =
+        message.includes("API_KEY") || message.includes("PERMISSION_DENIED")
+          ? 403
+          : 400;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Spoken dubbing / TTS endpoint using gemini-3.8-flash-lite-tts
+  app.post("/api/tts", async (req, res) => {
+    try {
+      const { text, voiceName } = req.body ?? {};
+      if (typeof text !== "string" || !text.trim()) {
+        res.status(400).json({ error: "النص مطلوب لتوليد الصوت." });
+        return;
+      }
+      const safeVoice =
+        typeof voiceName === "string" && ALLOWED_VOICES.has(voiceName)
+          ? voiceName
+          : "Zephyr";
+
+      const ttsAi = createTtsAiClient();
+      const response = await ttsAi.models.generateContent({
+        model: "gemini-3.8-flash-lite-tts",
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: text.trim() }],
+          },
+        ],
+        config: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: safeVoice },
+            },
+          },
+        },
+      });
+
+      const base64Audio =
+        response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({ error: "لم يتم استلام ملف صوتي من الخدمة." });
+        return;
+      }
+
+      res.json({ audioBase64: base64Audio, mimeType: "audio/wav" });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "تعذر توليد الصوت المترجم.";
+      const status =
+        message.includes("API_KEY") || message.includes("PERMISSION_DENIED")
+          ? 403
+          : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, "dist");
+    app.use(express.static(distDir));
+    app.get("/{*path}", (_req, res) => {
+      res.sendFile(path.join(distDir, "index.html"));
+    });
+  }
+
+  const httpServer = http.createServer(app);
+  const wss = new WebSocketServer({ noServer: true });
+
+  httpServer.on("upgrade", (request, socket, head) => {
+    const urlPath = request.url?.split("?")[0];
+    if (urlPath === "/api/live-translate") {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit("connection", ws, request);
+      });
+    }
+  });
+
+  wss.on("connection", (clientWs) => {
+    let activeSession: LiveSession | null = null;
+    let isClosing = false;
+    let connectingPromise: Promise<void> | null = null;
+
+    const closeUpstream = () => {
+      if (activeSession) {
+        try {
+          activeSession.close();
+        } catch {
+          // Ignore close errors during teardown
+        }
+        activeSession = null;
+      }
+    };
+
+    const connectLiveSession = async (
+      targetLanguageCode: string,
+      voiceName?: string,
+      echoTargetLanguage = false
+    ) => {
+      closeUpstream();
+      const safeTarget = targetLanguageCode.trim() || "en";
+      const safeVoice = voiceName && ALLOWED_VOICES.has(voiceName) ? voiceName : "Zephyr";
+
+      try {
+        const liveAi = createLiveAiClient();
+        let connected = false;
+
+        const session = await liveAi.live.connect({
+          model: "gemini-4-live-translate",
+          config: {
+            responseModalities: [Modality.AUDIO],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: safeVoice },
+              },
+            },
+            translationConfig: {
+              targetLanguageCode: safeTarget,
+              echoTargetLanguage,
+            },
+          },
+          callbacks: {
+            onopen: () => {
+              connected = true;
+              sendJson(clientWs, {
+                type: "ready",
+                targetLanguageCode: safeTarget,
+                voiceName: safeVoice,
+              });
+            },
+            onmessage: (message: LiveServerMessage) => {
+              const content = message.serverContent;
+              if (!content) return;
+
+              if (content.inputTranscription?.text) {
+                sendJson(clientWs, {
+                  type: "inputTranscript",
+                  text: content.inputTranscription.text,
+                });
+              }
+
+              if (content.outputTranscription?.text) {
+                sendJson(clientWs, {
+                  type: "outputTranscript",
+                  text: content.outputTranscription.text,
+                });
+              }
+
+              for (const part of content.modelTurn?.parts ?? []) {
+                if (part.inlineData?.data) {
+                  sendJson(clientWs, {
+                    type: "audio",
+                    data: part.inlineData.data,
+                  });
+                }
+              }
+
+              if (content.interrupted) {
+                sendJson(clientWs, { type: "interrupted" });
+              }
+
+              if (content.turnComplete) {
+                sendJson(clientWs, { type: "turnComplete" });
+              }
+            },
+            onerror: (err: unknown) => {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : "حدث خطأ أثناء الاتصال بخدمة الترجمة الفورية.";
+              sendJson(clientWs, { type: "error", message: msg });
+            },
+            onclose: (event: { reason?: string; code?: number }) => {
+              if (!isClosing && activeSession === session) {
+                activeSession = null;
+                sendJson(clientWs, {
+                  type: "closed",
+                  reason: event?.reason || "",
+                  code: event?.code || 1000,
+                });
+              }
+            },
+          },
+        });
+
+        if (isClosing || clientWs.readyState !== WebSocket.OPEN) {
+          session.close();
+          return;
+        }
+
+        activeSession = session;
+        if (!connected) {
+          sendJson(clientWs, {
+            type: "ready",
+            targetLanguageCode: safeTarget,
+            voiceName: safeVoice,
+          });
+        }
+      } catch (err: unknown) {
+        const rawMessage = err instanceof Error ? err.message : String(err);
+        sendJson(clientWs, {
+          type: "error",
+          message: rawMessage || "تعذر بدء جلسة الترجمة الفورية.",
+        });
+      }
+    };
+
+    clientWs.on("message", async (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as ClientControlMessage;
+
+        if (msg.type === "start" || msg.type === "reconfigure") {
+          connectingPromise = connectLiveSession(
+            msg.targetLanguageCode || "en",
+            msg.voiceName,
+            Boolean(msg.echoTargetLanguage)
+          );
+          await connectingPromise;
+          return;
+        }
+
+        if (msg.type === "stop") {
+          closeUpstream();
+          sendJson(clientWs, { type: "stopped" });
+          return;
+        }
+
+        if (msg.type === "audio" && msg.audio) {
+          if (connectingPromise) {
+            await connectingPromise;
+          }
+          if (activeSession) {
+            activeSession.sendRealtimeInput({
+              audio: {
+                data: msg.audio,
+                mimeType: "audio/pcm;rate=16000",
+              },
+            });
+          }
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "رسالة غير صالحة.";
+        sendJson(clientWs, { type: "error", message: msg });
+      }
+    });
+
+    clientWs.on("close", () => {
+      isClosing = true;
+      closeUpstream();
+    });
+
+    clientWs.on("error", () => {
+      isClosing = true;
+      closeUpstream();
+    });
+  });
+
+  httpServer.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

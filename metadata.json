@@ -1,0 +1,6 @@
+{
+  "name": "ترجمان لايف — المترجم الفوري",
+  "description": "تطبيق ترجمة صوتية فورية بتصميم أندرويد يدعم الترجمة المباشرة من صوت إلى صوت عبر أكثر من 20 لغة مع نص حي ووضع المحادثة الثنائية.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
