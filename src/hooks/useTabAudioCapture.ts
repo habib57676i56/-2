@@ -334,7 +334,7 @@ export function useTabAudioCapture() {
         const wsUrl = resolveWsUrl("/api/live-translate");
         if (!wsUrl) {
           throw new Error(
-            "تطبيق أندرويد يحتاج لرابط الخادم لتشغيل البث الصوتي المباشر. أضف رابط الخادم في «الإعدادات»."
+            "خدمة الترجمة المباشرة لصوت التبويب غير متاحة حالياً."
           );
         }
         const ws = new WebSocket(wsUrl);

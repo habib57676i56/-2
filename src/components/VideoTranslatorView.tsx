@@ -435,9 +435,8 @@ export function VideoTranslatorView({
 
       const wsUrl = resolveWsUrl("/api/live-translate");
       if (!wsUrl) {
-        setNeedsServerLink(true);
         throw new Error(
-          "تطبيق أندرويد يحتاج لرابط الخادم لتشغيل الترجمة الفورية للفيديو. افتح «الإعدادات» وأدخل رابط الخادم المنشور."
+          "خدمة الترجمة الصوتية المباشرة للفيديو غير متاحة حالياً. تأكد من اتصالك بالإنترنت."
         );
       }
       const ws = new WebSocket(wsUrl);
@@ -516,7 +515,9 @@ export function VideoTranslatorView({
       };
 
       ws.onerror = () => {
-        setAnalysisError("حدث خطأ في اتصال WebSocket.");
+        setAnalysisError(
+          "تعذر الاتصال بخدمة الترجمة الفورية للفيديو حالياً. تأكد من اتصالك بالإنترنت وحاول مرة أخرى."
+        );
         stopLiveVideoStream();
       };
 
@@ -698,144 +699,148 @@ export function VideoTranslatorView({
         </button>
       </div>
 
-      {/* ZERO-UPLOAD METHOD 1: Live Capture Any Website / Browser Tab */}
-      <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              1. ترجمة أي فيديو تشاهده الآن في أي موقع (بدون رفع)
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              شغّل الفيديو في أي تبويب (يوتيوب، دورات، أخبار، تيك توك) واضغط الزر مع تفعيل «مشاركة صوت التبويب».
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={
-                tabCapture.captureState === "idle"
-                  ? () => tabCapture.startTabCapture(targetLanguage.code, voiceName)
-                  : tabCapture.stopTabCapture
-              }
-              className={`min-h-[48px] px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-all whitespace-nowrap active:scale-[0.98] ${
-                tabCapture.captureState !== "idle"
-                  ? "bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/20"
-                  : "glass-accent text-white dark:text-slate-950"
-              }`}
-            >
-              {tabCapture.captureState === "connecting" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : tabCapture.captureState === "capturing" ? (
-                <Square className="w-4 h-4 fill-current" />
-              ) : (
-                <Radio className="w-4 h-4" />
-              )}
-              <span>
-                {tabCapture.captureState === "idle"
-                  ? "التقاط صوت التبويب الآن"
-                  : "إيقاف الالتقاط"}
-              </span>
-            </button>
-
-            {tabCapture.supportsFloatingPiP && (
-              <button
-                type="button"
-                onClick={() =>
-                  tabCapture.isPiPOpen
-                    ? tabCapture.closePiP()
-                    : tabCapture.openFloatingSubtitles(targetLanguage.dir)
-                }
-                className="glass-subsurface min-h-[48px] px-3.5 py-2.5 rounded-2xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-all whitespace-nowrap"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>{tabCapture.isPiPOpen ? "إغلاق العائمة" : "نافذة عائمة"}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {tabCapture.captureError && (
-          <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
-            {tabCapture.captureError}
-          </div>
-        )}
-
-        {tabCapture.captureState === "capturing" && (
-          <div className="glass-subsurface p-4 rounded-2xl space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-teal-700 dark:text-teal-300">
-                متصل · يتم التقاط وترجمة صوت الفيديو مباشرة
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  tabCapture.setIsAudioMuted(!tabCapture.isAudioMuted)
-                }
-                className="text-slate-700 dark:text-slate-200 font-semibold flex items-center gap-1"
-              >
-                {tabCapture.isAudioMuted ? (
-                  <VolumeX className="w-3.5 h-3.5" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
-                )}
-                <span>{tabCapture.isAudioMuted ? "صامت" : "نطق الترجمة"}</span>
-              </button>
+      {/* ZERO-UPLOAD METHOD 1: Live Capture Any Website / Browser Tab (Desktop browsers) */}
+      {tabCapture.supportsTabCapture && (
+        <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                1. ترجمة أي فيديو تشاهده الآن في أي موقع (بدون رفع)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                شغّل الفيديو في أي تبويب (يوتيوب، دورات، أخبار، تيك توك) واضغط الزر مع تفعيل «مشاركة صوت التبويب».
+              </p>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {tabCapture.liveInput || "في انتظار صوت الفيديو..."}
-            </p>
-            <p
-              dir={targetLanguage.dir}
-              className="text-base font-bold text-slate-900 dark:text-slate-100"
-            >
-              {tabCapture.liveOutput || "ستظهر الترجمة الفورية هنا..."}
-            </p>
-          </div>
-        )}
 
-        {tabCapture.capturedHistory.length > 0 && (
-          <div className="space-y-2 max-h-72 overflow-y-auto pt-1">
-            {tabCapture.capturedHistory.map((seg) => (
-              <div
-                key={seg.id}
-                className="glass-subsurface p-3 rounded-2xl space-y-1"
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={
+                  tabCapture.captureState === "idle"
+                    ? () => tabCapture.startTabCapture(targetLanguage.code, voiceName)
+                    : tabCapture.stopTabCapture
+                }
+                className={`min-h-[48px] px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-all whitespace-nowrap active:scale-[0.98] ${
+                  tabCapture.captureState !== "idle"
+                    ? "bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/20"
+                    : "glass-accent text-white dark:text-slate-950"
+                }`}
               >
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>صوت التبويب</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => speakTranslatedSegment(seg.output, null)}
-                      aria-label="نطق الترجمة"
-                      className="glass-subsurface p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="font-mono-tabular">{seg.timestamp}</span>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {seg.input}
-                </p>
-                <p
-                  dir={targetLanguage.dir}
-                  className="text-sm font-semibold text-slate-900 dark:text-slate-100"
-                >
-                  {seg.output}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                {tabCapture.captureState === "connecting" ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : tabCapture.captureState === "capturing" ? (
+                  <Square className="w-4 h-4 fill-current" />
+                ) : (
+                  <Radio className="w-4 h-4" />
+                )}
+                <span>
+                  {tabCapture.captureState === "idle"
+                    ? "التقاط صوت التبويب الآن"
+                    : "إيقاف الالتقاط"}
+                </span>
+              </button>
 
-      {/* ZERO-UPLOAD METHOD 2: Paste Video Link */}
-      <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3">
+              {tabCapture.supportsFloatingPiP && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    tabCapture.isPiPOpen
+                      ? tabCapture.closePiP()
+                      : tabCapture.openFloatingSubtitles(targetLanguage.dir)
+                  }
+                  className="glass-subsurface min-h-[48px] px-3.5 py-2.5 rounded-2xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-all whitespace-nowrap"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>{tabCapture.isPiPOpen ? "إغلاق العائمة" : "نافذة عائمة"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {tabCapture.captureError && (
+            <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+              {tabCapture.captureError}
+            </div>
+          )}
+
+          {tabCapture.captureState === "capturing" && (
+            <div className="glass-subsurface p-4 rounded-2xl space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-teal-700 dark:text-teal-300">
+                  متصل · يتم التقاط وترجمة صوت الفيديو مباشرة
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    tabCapture.setIsAudioMuted(!tabCapture.isAudioMuted)
+                  }
+                  className="text-slate-700 dark:text-slate-200 font-semibold flex items-center gap-1"
+                >
+                  {tabCapture.isAudioMuted ? (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{tabCapture.isAudioMuted ? "صامت" : "نطق الترجمة"}</span>
+                </button>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {tabCapture.liveInput || "في انتظار صوت الفيديو..."}
+              </p>
+              <p
+                dir={targetLanguage.dir}
+                className="text-base font-bold text-slate-900 dark:text-slate-100"
+              >
+                {tabCapture.liveOutput || "ستظهر الترجمة الفورية هنا..."}
+              </p>
+            </div>
+          )}
+
+          {tabCapture.capturedHistory.length > 0 && (
+            <div className="space-y-2 max-h-72 overflow-y-auto pt-1">
+              {tabCapture.capturedHistory.map((seg) => (
+                <div
+                  key={seg.id}
+                  className="glass-subsurface p-3 rounded-2xl space-y-1"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>صوت التبويب</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => speakTranslatedSegment(seg.output, null)}
+                        aria-label="نطق الترجمة"
+                        className="glass-subsurface p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-400"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="font-mono-tabular">{seg.timestamp}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {seg.input}
+                  </p>
+                  <p
+                    dir={targetLanguage.dir}
+                    className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                  >
+                    {seg.output}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Paste Video Link & Phone Video Picker (Top & prominent on Android) */}
+      <div className="glass-panel rounded-3xl p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center gap-2">
           <Link2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            2. لصق رابط الفيديو للترجمة الفورية
+            {tabCapture.supportsTabCapture
+              ? "2. لصق رابط الفيديو أو اختيار ملف من جهازك"
+              : "ترجمة فيديو من رابط أو من الهاتف"}
           </h2>
         </div>
 
@@ -876,16 +881,18 @@ export function VideoTranslatorView({
           </button>
         </form>
 
-        {/* Optional Local File Pick Trigger */}
-        <div className="pt-1 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span>أو اختر ملف فيديو محفوظاً على جهازك:</span>
+        {/* Prominent Phone Video Picker */}
+        <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            أو اختر فيديو محفوظاً على هاتفك لترجمته فوراً:
+          </span>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="glass-subsurface min-h-[40px] px-3 py-1.5 rounded-xl hover:opacity-90 text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-all"
+            className="glass-subsurface min-h-[46px] px-4 py-2 rounded-2xl hover:opacity-90 text-xs font-bold text-slate-900 dark:text-slate-100 inline-flex items-center justify-center gap-2 transition-all shrink-0"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>ملف من الجهاز</span>
+            <Upload className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+            <span>اختيار فيديو من الهاتف</span>
           </button>
         </div>
       </div>
@@ -911,7 +918,7 @@ export function VideoTranslatorView({
               onClick={onOpenSettings}
               className="glass-subsurface min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 hover:opacity-90 transition-all"
             >
-              فتح الإعدادات لربط رابط الخادم
+              التحقق من إعدادات الاتصال
             </button>
           )}
         </div>

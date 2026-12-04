@@ -75,7 +75,7 @@ export function VoiceSettingsModal({
     } else {
       setServerStatus({
         type: "error",
-        text: "تعذر الوصول إلى /api/health على هذا الرابط. تأكد من أن الخادم منشور ويعمل.",
+        text: "تعذر الاتصال بهذا الرابط. تأكد من اتصالك بالإنترنت وصحة الرابط.",
       });
     }
   };
@@ -203,52 +203,58 @@ export function VoiceSettingsModal({
             </div>
           </div>
 
-          {/* Android APK Server URL Configuration */}
-          <form
-            onSubmit={handleSaveAndTestServer}
-            className="pt-4 border-t border-slate-200/50 dark:border-white/10 space-y-2.5"
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              <Link2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>رابط خادم تطبيق أندرويد (APK)</span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              {isCapacitorNativeApp()
-                ? "لتشغيل ترجمة الفيديو والصوت المباشر داخل الـ APK، الصق رابط التطبيق المنشور واضغط فحص وحفظ."
-                : "اختياري عند استخدام ملف APK على أندرويد: الصق رابط التطبيق المنشور لربط الصوت والفيديو."}
-            </p>
-            <div className="flex items-center gap-2">
-              <input
-                type="url"
-                dir="ltr"
-                value={serverUrlInput}
-                onChange={(e) => setServerUrlInput(e.target.value)}
-                placeholder="https://your-app.run.app"
-                className="glass-subsurface flex-1 min-h-[44px] px-3.5 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
-              />
-              <button
-                type="submit"
-                disabled={serverStatus.type === "checking"}
-                className="glass-accent min-h-[44px] px-3.5 py-2 rounded-xl text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
-              >
-                {serverStatus.type === "checking" && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                <span>فحص وحفظ</span>
-              </button>
-            </div>
-            {serverStatus.text && (
-              <p
-                className={`text-xs leading-relaxed ${
-                  serverStatus.type === "error"
-                    ? "text-rose-600 dark:text-rose-300"
-                    : "text-teal-700 dark:text-teal-300"
-                }`}
-              >
-                {serverStatus.text}
+          {/* Optional Advanced Server Link (pre-configured automatically) */}
+          <details className="pt-4 border-t border-slate-200/50 dark:border-white/10">
+            <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <span className="flex items-center gap-2">
+                <Link2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>خيارات الاتصال المتقدمة (مضبوط تلقائياً)</span>
+              </span>
+              <span className="text-[11px] text-slate-400">تعديل اختياري</span>
+            </summary>
+
+            <form
+              onSubmit={handleSaveAndTestServer}
+              className="mt-3 space-y-2.5"
+            >
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {isCapacitorNativeApp()
+                  ? "التطبيق مضبوط تلقائياً للعمل دون أي إعدادات. يمكنك تغيير رابط الخدمة هنا فقط إذا أردت ربطه بنسخة خاصة."
+                  : "مضبوط تلقائياً على هذا الجهاز."}
               </p>
-            )}
-          </form>
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={serverUrlInput}
+                  onChange={(e) => setServerUrlInput(e.target.value)}
+                  placeholder="https://..."
+                  className="glass-subsurface flex-1 min-h-[44px] px-3.5 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+                />
+                <button
+                  type="submit"
+                  disabled={serverStatus.type === "checking"}
+                  className="glass-accent min-h-[44px] px-3.5 py-2 rounded-xl text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+                >
+                  {serverStatus.type === "checking" && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>حفظ</span>
+                </button>
+              </div>
+              {serverStatus.text && (
+                <p
+                  className={`text-xs leading-relaxed ${
+                    serverStatus.type === "error"
+                      ? "text-rose-600 dark:text-rose-300"
+                      : "text-teal-700 dark:text-teal-300"
+                  }`}
+                >
+                  {serverStatus.text}
+                </p>
+              )}
+            </form>
+          </details>
         </div>
       </div>
     </div>

@@ -6,6 +6,8 @@ import {
   getLanguageByCode,
 } from "../types/translator";
 import { resolveWsUrl } from "../utils/apiClient";
+import { translateTextWithFallback } from "../utils/offlineTranslator";
+import { speakTranslatedText, stopSpokenAudio } from "../utils/speakText";
 import {
   INPUT_SAMPLE_RATE,
   OUTPUT_SAMPLE_RATE,
@@ -16,6 +18,42 @@ import {
 } from "../utils/audioEngine";
 
 const STORAGE_KEY = "turjuman_live_history_v1";
+
+interface SpeechRecognitionResultAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionResultAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+}
 
 function loadStoredTurns(): TranslationTurn[] {
   try {
@@ -57,6 +95,10 @@ export function useLiveTranslator() {
 
   // Refs for real-time callbacks (no stale closures)
   const wsRef = useRef<WebSocket | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const fallbackModeRef = useRef(false);
+  const lastStartOptionsRef = useRef<StartOptions | null>(null);
+
   const inputCtxRef = useRef<AudioContext | null>(null);
   const outputCtxRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -124,6 +166,7 @@ export function useLiveTranslator() {
     activeSourcesRef.current.clear();
     nextStartTimeRef.current = 0;
     outputLevelRef.current = 0;
+    stopSpokenAudio();
   }, []);
 
   const commitActiveTurn = useCallback(() => {
@@ -155,8 +198,21 @@ export function useLiveTranslator() {
 
   const cleanupResources = useCallback(() => {
     isSessionReadyRef.current = false;
+    fallbackModeRef.current = false;
     audioLevelRef.current = 0;
     stopPlaybackQueue();
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      recognitionRef.current = null;
+    }
 
     if (processorRef.current) {
       processorRef.current.onaudioprocess = null;
@@ -196,6 +252,8 @@ export function useLiveTranslator() {
 
     if (wsRef.current) {
       try {
+        wsRef.current.onerror = null;
+        wsRef.current.onclose = null;
         if (wsRef.current.readyState === WebSocket.OPEN) {
           wsRef.current.send(JSON.stringify({ type: "stop" }));
         }
@@ -252,9 +310,122 @@ export function useLiveTranslator() {
     }
   }, []);
 
+  const startOnDeviceSpeechFallback = useCallback(
+    (options: StartOptions): boolean => {
+      const SpeechCtor = getSpeechRecognitionCtor();
+      if (!SpeechCtor) {
+        return false;
+      }
+
+      if (wsRef.current) {
+        try {
+          wsRef.current.onerror = null;
+          wsRef.current.onclose = null;
+          wsRef.current.close();
+        } catch {
+          // Ignore
+        }
+        wsRef.current = null;
+      }
+
+      const rec = new SpeechCtor();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = options.targetCode === "ar" ? "en-US" : "ar-SA";
+
+      fallbackModeRef.current = true;
+      recognitionRef.current = rec;
+      setErrorMessage(null);
+      setConnectionState("listening");
+
+      rec.onresult = (event) => {
+        if (isMutedRef.current) return;
+        let interim = "";
+        let finalized = "";
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const text = res?.[0]?.transcript || "";
+          if (res?.isFinal) {
+            finalized += `${text} `;
+          } else {
+            interim += text;
+          }
+        }
+
+        const displayInput = (finalized || interim).trim();
+        if (displayInput) {
+          activeInputRef.current = displayInput;
+          setActiveInputText(displayInput);
+        }
+
+        const cleanFinal = finalized.trim();
+        if (cleanFinal) {
+          const targetLang = getLanguageByCode(activeMetaRef.current.targetCode);
+          translateTextWithFallback(
+            cleanFinal,
+            targetLang.code,
+            targetLang.nativeName
+          )
+            .then(async (translated) => {
+              const out = translated.translatedText.trim();
+              if (!out) return;
+              activeInputRef.current = cleanFinal;
+              activeOutputRef.current = out;
+              setActiveInputText(cleanFinal);
+              setActiveOutputText(out);
+              commitActiveTurn();
+              if (!isPlaybackMutedRef.current) {
+                outputLevelRef.current = 0.65;
+                await speakTranslatedText(
+                  out,
+                  targetLang.bcp47,
+                  options.voiceName
+                );
+                outputLevelRef.current = 0;
+              }
+            })
+            .catch(() => {
+              // Keep listening even if a single phrase couldn't be translated offline
+            });
+        }
+      };
+
+      rec.onerror = (evt) => {
+        const code = evt?.error || "";
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          setErrorMessage(
+            "تم رفض إذن الميكروفون. يرجى السماح للتطبيق باستخدام الميكروفون من إعدادات الهاتف."
+          );
+          setConnectionState("error");
+          cleanupResources();
+        }
+      };
+
+      rec.onend = () => {
+        if (fallbackModeRef.current && recognitionRef.current === rec) {
+          try {
+            rec.start();
+          } catch {
+            // Ignore restart collision
+          }
+        }
+      };
+
+      try {
+        rec.start();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [cleanupResources, commitActiveTurn]
+  );
+
   const startSession = useCallback(
     async (options: StartOptions) => {
       cleanupResources();
+      lastStartOptionsRef.current = options;
       setErrorMessage(null);
       setConnectionState("connecting");
       setElapsedSeconds(0);
@@ -273,7 +444,7 @@ export function useLiveTranslator() {
 
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error("المتصفح الحالي لا يدعم الوصول إلى الميكروفون.");
+          throw new Error("الهاتف أو المتصفح الحالي لا يدعم الوصول إلى الميكروفون.");
         }
 
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -299,12 +470,57 @@ export function useLiveTranslator() {
           await outputCtx.resume();
         }
 
+        // Wire 16kHz PCM microphone capture & RMS meter
+        const sourceNode = inputCtx.createMediaStreamSource(stream);
+        const processorNode = inputCtx.createScriptProcessor(4096, 1, 1);
+        const zeroGain = inputCtx.createGain();
+        zeroGain.gain.value = 0;
+
+        processorNode.onaudioprocess = (audioEvent) => {
+          const channelData = audioEvent.inputBuffer.getChannelData(0);
+          if (isMutedRef.current) {
+            audioLevelRef.current = 0;
+            return;
+          }
+
+          audioLevelRef.current = computeRmsLevel(channelData);
+
+          if (
+            fallbackModeRef.current ||
+            !isSessionReadyRef.current ||
+            !wsRef.current ||
+            wsRef.current.readyState !== WebSocket.OPEN
+          ) {
+            return;
+          }
+
+          const resampled = downsampleTo16k(channelData, inputCtx.sampleRate);
+          const base64Audio = float32ToPcm16Base64(resampled);
+          wsRef.current.send(
+            JSON.stringify({
+              type: "audio",
+              audio: base64Audio,
+            })
+          );
+        };
+
+        sourceNode.connect(processorNode);
+        processorNode.connect(zeroGain);
+        zeroGain.connect(inputCtx.destination);
+
+        processorRef.current = processorNode;
+        zeroGainRef.current = zeroGain;
+
         const wsUrl = resolveWsUrl("/api/live-translate");
         if (!wsUrl) {
+          if (startOnDeviceSpeechFallback(options)) {
+            return;
+          }
           throw new Error(
-            "لتشغيل المترجم الصوتي المباشر داخل تطبيق أندرويد، أضف رابط الخادم المنشور في «الإعدادات»."
+            "خدمة الترجمة الصوتية المباشرة غير متاحة حالياً. استخدم تبويب «عبارات» للترجمة الفورية لأي كلمة."
           );
         }
+
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
@@ -361,8 +577,11 @@ export function useLiveTranslator() {
             }
 
             if (msg.type === "error") {
+              if (!isSessionReadyRef.current && startOnDeviceSpeechFallback(options)) {
+                return;
+              }
               setErrorMessage(
-                msg.message || "حدث خطأ في الاتصال بخدمة الترجمة الفورية."
+                msg.message || "تعذر إكمال البث الصوتي المباشر حالياً."
               );
               setConnectionState("error");
               cleanupResources();
@@ -380,58 +599,24 @@ export function useLiveTranslator() {
         };
 
         ws.onerror = () => {
-          setErrorMessage("تعذر الاتصال بخادم الترجمة الفورية عبر WebSocket.");
+          if (!isSessionReadyRef.current && startOnDeviceSpeechFallback(options)) {
+            return;
+          }
+          setErrorMessage(
+            "خدمة الترجمة الصوتية المباشرة غير متصلة حالياً. تأكد من الإنترنت أو جرّب الترجمة الفورية في «عبارات»."
+          );
           setConnectionState("error");
           cleanupResources();
         };
 
         ws.onclose = () => {
+          if (fallbackModeRef.current) return;
           if (isSessionReadyRef.current) {
             commitActiveTurn();
             setConnectionState("idle");
             cleanupResources();
           }
         };
-
-        // Wire 16kHz PCM microphone capture
-        const sourceNode = inputCtx.createMediaStreamSource(stream);
-        const processorNode = inputCtx.createScriptProcessor(4096, 1, 1);
-        const zeroGain = inputCtx.createGain();
-        zeroGain.gain.value = 0;
-
-        processorNode.onaudioprocess = (audioEvent) => {
-          const channelData = audioEvent.inputBuffer.getChannelData(0);
-          if (isMutedRef.current) {
-            audioLevelRef.current = 0;
-            return;
-          }
-
-          audioLevelRef.current = computeRmsLevel(channelData);
-
-          if (
-            !isSessionReadyRef.current ||
-            !wsRef.current ||
-            wsRef.current.readyState !== WebSocket.OPEN
-          ) {
-            return;
-          }
-
-          const resampled = downsampleTo16k(channelData, inputCtx.sampleRate);
-          const base64Audio = float32ToPcm16Base64(resampled);
-          wsRef.current.send(
-            JSON.stringify({
-              type: "audio",
-              audio: base64Audio,
-            })
-          );
-        };
-
-        sourceNode.connect(processorNode);
-        processorNode.connect(zeroGain);
-        zeroGain.connect(inputCtx.destination);
-
-        processorRef.current = processorNode;
-        zeroGainRef.current = zeroGain;
       } catch (err: unknown) {
         const raw = err instanceof Error ? err.message : "";
         let friendly = "تعذر تشغيل الميكروفون أو بدء الترجمة الفورية.";
@@ -441,7 +626,7 @@ export function useLiveTranslator() {
           raw.toLowerCase().includes("denied")
         ) {
           friendly =
-            "تم رفض إذن الميكروفون. يرجى السماح بالوصول إلى الميكروفون من إعدادات المتصفح والمحاولة مجدداً.";
+            "تم رفض إذن الميكروفون. يرجى السماح بالوصول إلى الميكروفون من إعدادات الهاتف والمحاولة مجدداً.";
         } else if (raw) {
           friendly = raw;
         }
@@ -450,11 +635,22 @@ export function useLiveTranslator() {
         cleanupResources();
       }
     },
-    [cleanupResources, commitActiveTurn, scheduleAudioChunk, stopPlaybackQueue]
+    [
+      cleanupResources,
+      commitActiveTurn,
+      scheduleAudioChunk,
+      startOnDeviceSpeechFallback,
+      stopPlaybackQueue,
+    ]
   );
 
   const reconfigureSession = useCallback(
     (options: StartOptions) => {
+      if (fallbackModeRef.current) {
+        startSession(options);
+        return;
+      }
+
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) {
         startSession(options);
@@ -512,15 +708,18 @@ export function useLiveTranslator() {
     );
   }, []);
 
-  const addManualTurn = useCallback((turn: Omit<TranslationTurn, "id" | "timestamp">) => {
-    const entry: TranslationTurn = {
-      ...turn,
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      timestamp: formatNowTime(),
-    };
-    setTurns((prev) => [entry, ...prev]);
-    return entry;
-  }, []);
+  const addManualTurn = useCallback(
+    (turn: Omit<TranslationTurn, "id" | "timestamp">) => {
+      const entry: TranslationTurn = {
+        ...turn,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: formatNowTime(),
+      };
+      setTurns((prev) => [entry, ...prev]);
+      return entry;
+    },
+    []
+  );
 
   const deleteTurn = useCallback((id: string) => {
     setTurns((prev) => prev.filter((item) => item.id !== id));

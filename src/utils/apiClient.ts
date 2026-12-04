@@ -1,5 +1,8 @@
 const SERVER_URL_STORAGE_KEY = "turjuman_server_url";
 
+export const DEFAULT_PUBLIC_SERVER_URL =
+  "https://ais-pre-nyplpza66jceghp6dyxbkt-624953094430.europe-west2.run.app";
+
 export class ApiTransportError extends Error {
   readonly isOfflineOrUnlinked: boolean;
 
@@ -19,36 +22,6 @@ export function normalizeServerUrl(raw: string): string {
   return `https://${trimmed}`;
 }
 
-export function getSavedServerUrl(): string {
-  try {
-    const saved = localStorage.getItem(SERVER_URL_STORAGE_KEY);
-    if (saved && saved.trim()) {
-      return normalizeServerUrl(saved);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  const envUrl =
-    typeof import.meta !== "undefined" &&
-    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      ?.VITE_API_BASE_URL;
-  return envUrl ? normalizeServerUrl(envUrl) : "";
-}
-
-export function setSavedServerUrl(raw: string): string {
-  const normalized = normalizeServerUrl(raw);
-  try {
-    if (normalized) {
-      localStorage.setItem(SERVER_URL_STORAGE_KEY, normalized);
-    } else {
-      localStorage.removeItem(SERVER_URL_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return normalized;
-}
-
 export function isCapacitorNativeApp(): boolean {
   if (typeof window === "undefined") return false;
   const win = window as unknown as {
@@ -65,6 +38,42 @@ export function isCapacitorNativeApp(): boolean {
     return true;
   }
   return false;
+}
+
+export function getSavedServerUrl(): string {
+  try {
+    const saved = localStorage.getItem(SERVER_URL_STORAGE_KEY);
+    if (saved && saved.trim()) {
+      return normalizeServerUrl(saved);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  const envUrl =
+    typeof import.meta !== "undefined" &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_API_BASE_URL;
+  if (envUrl && envUrl.trim()) {
+    return normalizeServerUrl(envUrl);
+  }
+  if (isCapacitorNativeApp()) {
+    return DEFAULT_PUBLIC_SERVER_URL;
+  }
+  return "";
+}
+
+export function setSavedServerUrl(raw: string): string {
+  const normalized = normalizeServerUrl(raw);
+  try {
+    if (normalized) {
+      localStorage.setItem(SERVER_URL_STORAGE_KEY, normalized);
+    } else {
+      localStorage.removeItem(SERVER_URL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return normalized;
 }
 
 export function resolveApiUrl(path: string): string {
@@ -117,7 +126,7 @@ export async function fetchApiJson<T>(
 ): Promise<T> {
   if (isCapacitorNativeApp() && !getSavedServerUrl()) {
     throw new ApiTransportError(
-      "تطبيق أندرويد غير مرتبط بخادم الترجمة المباشر بعد. أضف رابط الخادم في «الإعدادات» أو استعمل الترجمة الفورية المدمجة.",
+      "خدمة الترجمة السحابية غير متاحة حالياً. يمكنك استخدام الترجمة الفورية المدمجة.",
       true
     );
   }
@@ -144,7 +153,7 @@ export async function fetchApiJson<T>(
           continue;
         }
         throw new ApiTransportError(
-          "الخادم لم يستجب بصيغة JSON. تأكد من تشغيل الخادم أو ضبط رابط الخادم في الإعدادات.",
+          "خدمة الترجمة السحابية غير متصلة حالياً. تأكد من اتصالك بالإنترنت أو حاول بعد قليل.",
           true
         );
       }
@@ -159,7 +168,7 @@ export async function fetchApiJson<T>(
             continue;
           }
           throw new ApiTransportError(
-            "استجابة الخادم غير صالحة. يرجى المحاولة مرة أخرى.",
+            "تعذر قراءة رد خدمة الترجمة. يرجى المحاولة مرة أخرى.",
             false
           );
         }

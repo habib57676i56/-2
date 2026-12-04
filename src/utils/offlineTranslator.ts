@@ -8,21 +8,27 @@ export interface InstantTranslationResult {
   detectedLanguage: string;
 }
 
+interface LangTranslation {
+  text: string;
+  pronunciation: string;
+  explanation?: string;
+}
+
 interface OfflineEntry {
   keys: string[];
   sourceLang: string;
   toneWarning: string;
-  ar: { text: string; pronunciation: string; explanation: string };
-  en: { text: string; pronunciation: string; explanation: string };
-  tr?: { text: string; pronunciation: string };
-  fr?: { text: string; pronunciation: string };
-  es?: { text: string; pronunciation: string };
-  de?: { text: string; pronunciation: string };
+  ar: LangTranslation & { explanation: string };
+  en: LangTranslation & { explanation: string };
+  tr?: LangTranslation;
+  fr?: LangTranslation;
+  es?: LangTranslation;
+  de?: LangTranslation;
 }
 
 const OFFLINE_LEXICON: OfflineEntry[] = [
   {
-    keys: ["pussy", "كس", "كـس", "كسم", "kos", "kuss", "kus"],
+    keys: ["pussy", "pussies", "كس", "كـس", "كسم", "kos", "kuss", "kus"],
     sourceLang: "English / Arabic Slang",
     toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
     ar: {
@@ -43,31 +49,88 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
     de: { text: "Fotze / Muschi", pronunciation: "mushi" },
   },
   {
-    keys: ["fuck", "fuck you", "fucking", "نيك", "تبا", "اللعنة", "يلعن"],
+    keys: ["كسمك", "كس امك", "كس أمك", "kosomak", "kos omak", "kus omak"],
+    sourceLang: "العربية العامية",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "كسمك (شتيمة قاسية جداً)",
+      pronunciation: "Kos omak",
+      explanation: "شتيمة عربية عامية قاسية جداً تمسّ الأم.",
+    },
+    en: {
+      text: "fuck your mother / your mother's pussy",
+      pronunciation: "فَك يور ماذر",
+      explanation: "شتيمة عامية شديدة القسوة تمسّ الأم وتُقال في الغضب الشديد.",
+    },
+    tr: { text: "ananın amı", pronunciation: "ananın amı" },
+    fr: { text: "nique ta mère", pronunciation: "nik ta mer" },
+    es: { text: "la concha de tu madre", pronunciation: "la koncha" },
+    de: { text: "fick deine Mutter", pronunciation: "fik daine mutter" },
+  },
+  {
+    keys: ["motherfucker", "mother fucker", "mofo", "ينعل امك", "يلعن امك"],
+    sourceLang: "English Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "يا ابن العاهرة / شتيمة قاسية للأم",
+      pronunciation: "Ma-ther-fa-ker",
+      explanation: "من أقسى الشتائم في اللغة الإنجليزية وتُستخدم للإهانة الشديدة أو الغضب.",
+    },
+    en: {
+      text: "motherfucker",
+      pronunciation: "ماذرفكر",
+      explanation: "شتيمة إنجليزية شديدة القسوة والبذاءة.",
+    },
+    tr: { text: "orospu çocuğu", pronunciation: "orospu choju" },
+    fr: { text: "fils de pute / enculé", pronunciation: "fis de put" },
+    es: { text: "hijo de puta", pronunciation: "ikho de puta" },
+    de: { text: "Hurensohn / Wichser", pronunciation: "hurenzon" },
+  },
+  {
+    keys: ["fuck you", "fuck off", "f u", "f*ck you", "تبا لك", "اللعنة عليك", "يلعنك"],
     sourceLang: "English / Arabic Slang",
     toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
     ar: {
-      text: "اللعنة عليك / نيك",
-      pronunciation: "Al-la'na alayk",
-      explanation: "شتيمة إنجليزية قاسية جداً تُستخدم للسب أو الغضب الشديد.",
+      text: "اللعنة عليك / انقلع (شتيمة قاسية)",
+      pronunciation: "فَك يو",
+      explanation: "شتيمة إنجليزية قاسية جداً تُستخدم للسب أو طرد الشخص بغضب.",
     },
     en: {
-      text: "fuck / fuck you",
+      text: "fuck you",
       pronunciation: "فَك يو",
-      explanation: "شتيمة إنجليزية شديدة القسوة تعبر عن الإهانة أو الغضب.",
+      explanation: "شتيمة إنجليزية مباشرة شديدة القسوة.",
     },
     tr: { text: "siktir git", pronunciation: "siktir git" },
     fr: { text: "va te faire foutre", pronunciation: "va te fer futr" },
-    es: { text: "jódete", pronunciation: "khodete" },
+    es: { text: "vete a la mierda / jódete", pronunciation: "khodete" },
     de: { text: "fick dich", pronunciation: "fik dikh" },
   },
   {
-    keys: ["bitch", "شرموطة", "عاهرة", "قحبة", "كلبة"],
+    keys: ["fuck", "fucking", "fucked", "نيك", "تبا", "اللعنة", "يلعن", "منيك", "متناك"],
     sourceLang: "English / Arabic Slang",
     toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
     ar: {
-      text: "عاهرة / كلبة / شرموطة",
-      pronunciation: "Ahira / Kalba",
+      text: "اللعنة / نيك",
+      pronunciation: "فَك",
+      explanation: "لفظ إنجليزي بذيء يُستخدم للشتم أو التعجب الغاضب.",
+    },
+    en: {
+      text: "fuck",
+      pronunciation: "فَك",
+      explanation: "لفظ عامي بذيء وشتيمة إنجليزية شائعة.",
+    },
+    tr: { text: "sik / siktir", pronunciation: "siktir" },
+    fr: { text: "putain / foutre", pronunciation: "putan" },
+    es: { text: "joder", pronunciation: "khoder" },
+    de: { text: "ficken / scheiße", pronunciation: "fiken" },
+  },
+  {
+    keys: ["bitch", "bitches", "شرموطة", "شرموطه", "عاهرة", "قحبة", "كلبة"],
+    sourceLang: "English / Arabic Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "عاهرة / شرموطة / كلبة",
+      pronunciation: "بيتش",
       explanation: "لفظ مسيء جداً وشتيمة مباشرة تُستخدم لإهانة الشخص.",
     },
     en: {
@@ -81,57 +144,12 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
     de: { text: "Schlampe", pronunciation: "shlampe" },
   },
   {
-    keys: ["asshole", "عرص", "سافل", "حقير"],
-    sourceLang: "English / Arabic Slang",
-    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
-    ar: {
-      text: "حقير / سافل / عرص",
-      pronunciation: "Haqeer / Safil",
-      explanation: "شتيمة مباشرة تُقال لوصف شخص بأنه سيء الأخلاق أو مؤذٍ.",
-    },
-    en: {
-      text: "asshole",
-      pronunciation: "آسهول",
-      explanation: "شتيمة إنجليزية تعني شخص حقير أو وقح.",
-    },
-  },
-  {
-    keys: ["bastard", "ابن حرام", "نذل", "ابن الكلب", "son of a bitch"],
-    sourceLang: "English / Arabic Slang",
-    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
-    ar: {
-      text: "ابن حرام / نذل / ابن الكلب",
-      pronunciation: "Ibn haram / Nadhl",
-      explanation: "شتيمة قاسية تُستخدم للإهانة المباشرة.",
-    },
-    en: {
-      text: "bastard / son of a bitch",
-      pronunciation: "باسترد",
-      explanation: "شتيمة قاسية بمعنى نذل أو ابن حرام.",
-    },
-  },
-  {
-    keys: ["dick", "cock", "زبي", "زب", "ايري", "أيري"],
-    sourceLang: "English / Arabic Slang",
-    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
-    ar: {
-      text: "زب / أير (العضو الذكري)",
-      pronunciation: "Zibb",
-      explanation: "لفظ عامي بذيء يشير إلى العضو التناسلي الذكري ويُستخدم في الشتائم.",
-    },
-    en: {
-      text: "dick / cock",
-      pronunciation: "ديك",
-      explanation: "لفظ إنجليزي بذيء يشير إلى العضو التناسلي الذكري أو شخص وقح.",
-    },
-  },
-  {
-    keys: ["whore", "slut", "شرموطه", "مومس"],
+    keys: ["whore", "slut", "hoe", "مومس", "فاجرة"],
     sourceLang: "English / Arabic Slang",
     toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
     ar: {
       text: "عاهرة / شرموطة",
-      pronunciation: "Ahira / Sharmuta",
+      pronunciation: "هور / سلات",
       explanation: "شتيمة أخلاقية قاسية ومهينة جداً.",
     },
     en: {
@@ -139,25 +157,321 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
       pronunciation: "هور",
       explanation: "شتيمة إنجليزية قاسية وتعني عاهرة.",
     },
+    tr: { text: "fahişe / orospu", pronunciation: "orospu" },
+    fr: { text: "pute", pronunciation: "put" },
+    es: { text: "puta / zorra", pronunciation: "puta" },
+    de: { text: "Hure", pronunciation: "hure" },
   },
   {
-    keys: ["idiot", "stupid", "moron", "غبي", "أحمق", "احمق", "تافه"],
+    keys: ["asshole", "ass hole", "a-hole", "عرص", "سافل", "حقير", "وقح", "نذل"],
+    sourceLang: "English / Arabic Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "حقير / سافل / عرص",
+      pronunciation: "آسهول",
+      explanation: "شتيمة مباشرة تُقال لوصف شخص بأنه سيء الأخلاق أو مؤذٍ.",
+    },
+    en: {
+      text: "asshole",
+      pronunciation: "آسهول",
+      explanation: "شتيمة إنجليزية تعني شخص حقير أو وقح.",
+    },
+    tr: { text: "götveren / şerefsiz", pronunciation: "sherefsiz" },
+    fr: { text: "connard", pronunciation: "konar" },
+    es: { text: "imbécil / cabrón", pronunciation: "kabron" },
+    de: { text: "Arschloch", pronunciation: "arshlokh" },
+  },
+  {
+    keys: ["bastard", "son of a bitch", "sob", "ابن حرام", "ابن الحرام", "ابن الكلب", "ابن كلب", "ابن شرموطة"],
+    sourceLang: "English / Arabic Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "ابن حرام / نذل / ابن الكلب",
+      pronunciation: "باسترد / صن أوف أ بيتش",
+      explanation: "شتيمة قاسية تُستخدم للإهانة المباشرة.",
+    },
+    en: {
+      text: "bastard / son of a bitch",
+      pronunciation: "باسترد",
+      explanation: "شتيمة قاسية بمعنى نذل أو ابن حرام.",
+    },
+    tr: { text: "piç / orospu çocuğu", pronunciation: "pich" },
+    fr: { text: "bâtard / fils de pute", pronunciation: "batar" },
+    es: { text: "bastardo / hijo de puta", pronunciation: "bastardo" },
+    de: { text: "Bastard", pronunciation: "bastard" },
+  },
+  {
+    keys: ["dick", "cock", "prick", "زبي", "زب", "ايري", "أيري", "عير", "طيز", "مؤخرة", "ass"],
+    sourceLang: "English / Arabic Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "زب / أير / طيز (شتيمة بذيئة)",
+      pronunciation: "ديك / كوك",
+      explanation: "لفظ عامي بذيء يشير إلى الأعضاء الحساسة ويُستخدم في الشتائم.",
+    },
+    en: {
+      text: "dick / cock / ass",
+      pronunciation: "ديك",
+      explanation: "لفظ إنجليزي بذيء يُستخدم للشتم أو الإهانة.",
+    },
+    tr: { text: "yarak / sik / göt", pronunciation: "yarak" },
+    fr: { text: "bite / cul", pronunciation: "bit" },
+    es: { text: "polla / culo", pronunciation: "poya" },
+    de: { text: "Schwanz / Arsch", pronunciation: "shvantz" },
+  },
+  {
+    keys: ["suck my dick", "suck it", "kiss my ass", "مص زبي", "مص ايري", "الحس طيزي"],
+    sourceLang: "English Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "مص زبي / اذهب للجحيم (شتيمة بذيئة جداً)",
+      pronunciation: "ساك ماي ديك",
+      explanation: "عبارة سب إنجليزية بذيئة جداً تُستخدم للإهانة والاستفزاز.",
+    },
+    en: {
+      text: "suck my dick",
+      pronunciation: "ساك ماي ديك",
+      explanation: "عبارة سب إنجليزية بذيئة ومهينة.",
+    },
+  },
+  {
+    keys: ["shit", "bullshit", "piece of shit", "خرا", "زق", "زبالة", "تفه", "قرف"],
+    sourceLang: "English / Arabic Slang",
+    toneWarning: "تنبيه: كلام قاسٍ",
+    ar: {
+      text: "خرا / هراء / حثالة",
+      pronunciation: "شيت / بولشيت",
+      explanation: "كلمة بذيئة تُقال للتعبير عن القرف أو الإهانة أو التكذيب.",
+    },
+    en: {
+      text: "shit / piece of shit",
+      pronunciation: "شيت",
+      explanation: "لفظ بذيء يعني خرا أو هراء أو حثالة.",
+    },
+    tr: { text: "bok / saçmalık", pronunciation: "bok" },
+    fr: { text: "merde", pronunciation: "merd" },
+    es: { text: "mierda", pronunciation: "mierda" },
+    de: { text: "Scheiße", pronunciation: "shaise" },
+  },
+  {
+    keys: ["faggot", "fag", "gay", "خول", "لوطي", "مخنث", "شاذ"],
+    sourceLang: "English / Arabic Slang",
+    toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
+    ar: {
+      text: "شاذ / خول (تُستخدم كشتيمة مهينة)",
+      pronunciation: "فاغوت",
+      explanation: "كلمة قد تُستخدم في الشوارع كشتيمة أو إهانة مباشرة.",
+    },
+    en: {
+      text: "faggot / gay",
+      pronunciation: "فاغوت",
+      explanation: "كلمة عامية تُستخدم أحياناً كإهانة.",
+    },
+  },
+  {
+    keys: ["idiot", "stupid", "moron", "dumb", "retard", "fool", "loser", "غبي", "أحمق", "احمق", "تافه", "حمار", "بليد", "فاشل", "متخلف"],
     sourceLang: "English / Arabic",
     toneWarning: "تنبيه: شتيمة / كلام قاسٍ",
     ar: {
-      text: "غبي / أحمق",
-      pronunciation: "Ghabi / Ahmaq",
+      text: "غبي / أحمق / متخلف / فاشل",
+      pronunciation: "إيديوت / ستيوبيد",
       explanation: "كلمة مهينة تُقال لتقليل شأن الشخص أو وصفه بالغباء.",
     },
     en: {
-      text: "idiot / stupid",
+      text: "idiot / stupid / loser",
       pronunciation: "إيديوت",
-      explanation: "كلمة مهينة تعني غبي أو أحمق.",
+      explanation: "كلمة مهينة تعني غبي أو أحمق أو فاشل.",
+    },
+    tr: { text: "aptal / salak", pronunciation: "aptal" },
+    fr: { text: "idiot / stupide", pronunciation: "idyo" },
+    es: { text: "idiota / estúpido", pronunciation: "idyota" },
+    de: { text: "Idiot / dumm", pronunciation: "idyot" },
+  },
+  {
+    keys: ["coward", "pussycat", "chicken", "جبان", "خائف", "رعديد"],
+    sourceLang: "English / Arabic",
+    toneWarning: "تنبيه: كلام قاسٍ",
+    ar: {
+      text: "جبان",
+      pronunciation: "كاوورد",
+      explanation: "وصف مهين يعني أن الشخص جبان أو خائف.",
+    },
+    en: {
+      text: "coward",
+      pronunciation: "كاوورد",
+      explanation: "تعني جبان.",
     },
   },
   {
-    keys: ["حبيب", "حبيبي", "habib", "habibi", "love", "darling"],
-    sourceLang: "العربية",
+    keys: ["shut up", "stfu", "shut the fuck up", "اسكت", "اخرس", "انطم", "سد فمك", "اكل خرا"],
+    sourceLang: "English / Arabic",
+    toneWarning: "تنبيه: كلام قاسٍ",
+    ar: {
+      text: "اخرس / سد فمك",
+      pronunciation: "شات أب",
+      explanation: "أمر غاضب وقاسٍ يعني اصمت فوراً.",
+    },
+    en: {
+      text: "shut up / shut the fuck up",
+      pronunciation: "شات أب",
+      explanation: "عبارة غاضبة تعني اخرس.",
+    },
+    tr: { text: "kapa çeneni / sus", pronunciation: "sus" },
+    fr: { text: "ta gueule / tais-toi", pronunciation: "ta gol" },
+    es: { text: "cállate", pronunciation: "kayate" },
+    de: { text: "halt die Klappe", pronunciation: "halt di klape" },
+  },
+  {
+    keys: ["go to hell", "damn you", "damn", "اذهب للجحيم", "الى الجحيم", "إلى الجحيم", "ينعل", "جهنم"],
+    sourceLang: "English / Arabic",
+    toneWarning: "تنبيه: كلام قاسٍ",
+    ar: {
+      text: "اذهب إلى الجحيم / تباً لك",
+      pronunciation: "غو تو هيل",
+      explanation: "عبارة غضب ودعاء بالسوء على الشخص.",
+    },
+    en: {
+      text: "go to hell / damn you",
+      pronunciation: "غو تو هيل",
+      explanation: "عبارة غاضبة تعني اذهب إلى الجحيم.",
+    },
+  },
+  {
+    keys: ["dog", "pig", "donkey", "animal", "كلب", "خنزير", "حيوان", "بهيمة"],
+    sourceLang: "English / Arabic",
+    toneWarning: "تنبيه: قد يُستخدم كإهانة",
+    ar: {
+      text: "كلب / خنزير / حيوان",
+      pronunciation: "دوغ / بيغ",
+      explanation: "أسماء حيوانات تُستخدم كثيراً في الشتائم المباشرة.",
+    },
+    en: {
+      text: "dog / pig / animal",
+      pronunciation: "دوغ / بيغ",
+      explanation: "قد تُستخدم حرفياً أو كإهانة قاسية للشخص.",
+    },
+  },
+  {
+    keys: ["liar", "cheater", "scumbag", "jerk", "trash", "كذاب", "خائن", "منافق", "زباله"],
+    sourceLang: "English / Arabic",
+    toneWarning: "تنبيه: كلام قاسٍ",
+    ar: {
+      text: "كذاب / خائن / حقير / حثالة",
+      pronunciation: "لاير / جيرك",
+      explanation: "اتهام مباشر بالكذب أو الخيانة أو دناءة الأخلاق.",
+    },
+    en: {
+      text: "liar / scumbag / trash",
+      pronunciation: "لاير",
+      explanation: "اتهام بالكذب أو الإهانة.",
+    },
+  },
+  {
+    keys: ["kill", "i will kill you", "kill you", "die", "اقتل", "سأقتلك", "موت", "مت"],
+    sourceLang: "English / Arabic",
+    toneWarning: "تنبيه: تهديد / كلام قاسٍ",
+    ar: {
+      text: "يقتل / سأقتلك / موت",
+      pronunciation: "كيل يو",
+      explanation: "تهديد مباشر أو تعبير عن غضب شديد.",
+    },
+    en: {
+      text: "kill / I will kill you",
+      pronunciation: "كيل يو",
+      explanation: "لفظ يحمل تهديداً أو غضباً.",
+    },
+  },
+  {
+    keys: ["hate", "i hate you", "أكرهك", "اكرهك", "بكرهك"],
+    sourceLang: "English / Arabic",
+    toneWarning: "كلام غاضب",
+    ar: {
+      text: "أكره / أنا أكرهك",
+      pronunciation: "آي هيت يو",
+      explanation: "تعبير صريح عن الكره والنفور.",
+    },
+    en: {
+      text: "hate / I hate you",
+      pronunciation: "هيت",
+      explanation: "تعني أكرهك.",
+    },
+  },
+  {
+    keys: ["you", "u", "أنت", "انت", "انتي", "أنتِ"],
+    sourceLang: "English / Arabic",
+    toneWarning: "عادي",
+    ar: {
+      text: "أنت",
+      pronunciation: "يو",
+      explanation: "ضمير المخاطب المفرد أو الجمع.",
+    },
+    en: {
+      text: "you",
+      pronunciation: "يو",
+      explanation: "ضمير المخاطب.",
+    },
+  },
+  {
+    keys: ["are", "is", "am", "be"],
+    sourceLang: "English",
+    toneWarning: "عادي",
+    ar: {
+      text: "تكون / يكون / هو",
+      pronunciation: "آر / إز",
+      explanation: "فعل كينونة في الإنجليزية.",
+    },
+    en: {
+      text: "are / is",
+      pronunciation: "آر",
+      explanation: "فعل كينونة.",
+    },
+  },
+  {
+    keys: ["me", "i", "أنا", "انا"],
+    sourceLang: "English / Arabic",
+    toneWarning: "عادي",
+    ar: {
+      text: "أنا",
+      pronunciation: "آي / مي",
+      explanation: "ضمير المتكلم.",
+    },
+    en: {
+      text: "I / me",
+      pronunciation: "آي",
+      explanation: "ضمير المتكلم.",
+    },
+  },
+  {
+    keys: ["he", "him", "هو"],
+    sourceLang: "English / Arabic",
+    toneWarning: "عادي",
+    ar: { text: "هو", pronunciation: "هي", explanation: "ضمير الغائب المذكر." },
+    en: { text: "he", pronunciation: "هي", explanation: "ضمير الغائب المذكر." },
+  },
+  {
+    keys: ["she", "her", "هي"],
+    sourceLang: "English / Arabic",
+    toneWarning: "عادي",
+    ar: { text: "هي", pronunciation: "شي", explanation: "ضمير الغائب المؤنث." },
+    en: { text: "she", pronunciation: "شي", explanation: "ضمير الغائب المؤنث." },
+  },
+  {
+    keys: ["your", "my", "his", "her"],
+    sourceLang: "English",
+    toneWarning: "عادي",
+    ar: { text: "خاصتك / لي", pronunciation: "يور / ماي", explanation: "ضمير ملكية." },
+    en: { text: "your / my", pronunciation: "يور", explanation: "ضمير ملكية." },
+  },
+  {
+    keys: ["a", "an", "the"],
+    sourceLang: "English",
+    toneWarning: "عادي",
+    ar: { text: "", pronunciation: "", explanation: "أداة تعريف/تنكير." },
+    en: { text: "the", pronunciation: "ذا", explanation: "أداة تعريف." },
+  },
+  {
+    keys: ["حبيب", "حبيبي", "حبيبتي", "habib", "habibi", "love", "darling", "baby"],
+    sourceLang: "العربية / الإنجليزية",
     toneWarning: "عادي",
     ar: {
       text: "حبيب / حبيبي",
@@ -165,8 +479,8 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
       explanation: "كلمة محبة ومودة تعني الشخص المحبوب أو العزيز.",
     },
     en: {
-      text: "beloved / darling / my dear",
-      pronunciation: "بيلوفد / دارلينغ",
+      text: "beloved / darling / my love",
+      pronunciation: "دارلينغ / ماي لوف",
       explanation: "تعني باللغة الإنجليزية: حبيب، عزيز، أو محبوب.",
     },
     tr: { text: "sevgilim / canım", pronunciation: "sevgilim" },
@@ -175,7 +489,7 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
     de: { text: "Liebling / Schatz", pronunciation: "shatz" },
   },
   {
-    keys: ["مرحبا", "اهلا", "أهلا", "السلام عليكم", "hello", "hi"],
+    keys: ["مرحبا", "اهلا", "أهلا", "السلام عليكم", "hello", "hi", "hey"],
     sourceLang: "العربية / الإنجليزية",
     toneWarning: "عادي",
     ar: {
@@ -188,9 +502,13 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
       pronunciation: "هيلو",
       explanation: "تحية ترحيبية تعني مرحباً.",
     },
+    tr: { text: "Merhaba", pronunciation: "merhaba" },
+    fr: { text: "Bonjour", pronunciation: "bonjur" },
+    es: { text: "Hola", pronunciation: "ola" },
+    de: { text: "Hallo", pronunciation: "halo" },
   },
   {
-    keys: ["شكرا", "شكراً", "thanks", "thank you"],
+    keys: ["شكرا", "شكراً", "يسلمو", "thanks", "thank you"],
     sourceLang: "العربية / الإنجليزية",
     toneWarning: "عادي",
     ar: {
@@ -203,6 +521,59 @@ const OFFLINE_LEXICON: OfflineEntry[] = [
       pronunciation: "ثانك يو",
       explanation: "عبارة شكر تعني شكراً لك.",
     },
+    tr: { text: "Teşekkürler", pronunciation: "teshekkurler" },
+    fr: { text: "Merci", pronunciation: "mersi" },
+    es: { text: "Gracias", pronunciation: "grasyas" },
+    de: { text: "Danke", pronunciation: "danke" },
+  },
+  {
+    keys: ["how are you", "كيف حالك", "شلونك", "كيفك"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "كيف حالك؟", pronunciation: "هاو آر يو؟", explanation: "سؤال عن الحال." },
+    en: { text: "How are you?", pronunciation: "هاو آر يو", explanation: "سؤال عن الحال." },
+  },
+  {
+    keys: ["yes", "yeah", "نعم", "ايه", "اي"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "نعم", pronunciation: "يس", explanation: "للموافقة." },
+    en: { text: "Yes", pronunciation: "يس", explanation: "للموافقة." },
+  },
+  {
+    keys: ["no", "nope", "لا", "كلا"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "لا", pronunciation: "نو", explanation: "للرفض." },
+    en: { text: "No", pronunciation: "نو", explanation: "للرفض." },
+  },
+  {
+    keys: ["what", "ماذا", "شو", "ايش"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "ماذا / شو؟", pronunciation: "وات", explanation: "أداة استفهام." },
+    en: { text: "What?", pronunciation: "وات", explanation: "أداة استفهام." },
+  },
+  {
+    keys: ["why", "لماذا", "ليش"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "لماذا / ليش؟", pronunciation: "واي", explanation: "أداة استفهام عن السبب." },
+    en: { text: "Why?", pronunciation: "واي", explanation: "أداة استفهام." },
+  },
+  {
+    keys: ["who", "من", "مين"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "من؟", pronunciation: "هو", explanation: "أداة استفهام عن الشخص." },
+    en: { text: "Who?", pronunciation: "هو", explanation: "أداة استفهام." },
+  },
+  {
+    keys: ["where", "أين", "وين"],
+    sourceLang: "العربية / الإنجليزية",
+    toneWarning: "عادي",
+    ar: { text: "أين؟", pronunciation: "وير", explanation: "أداة استفهام عن المكان." },
+    en: { text: "Where?", pronunciation: "وير", explanation: "أداة استفهام." },
   },
   {
     keys: ["أين بوابة الصعود إلى الطائرة من فضلك؟"],
@@ -286,21 +657,12 @@ function normalizeKey(input: string): string {
     .trim()
     .toLowerCase()
     .replace(/[\u0640\u064B-\u065F]/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/[؟?!.,،;:"'()[\]{}]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-export function lookupOfflineLexicon(
-  rawText: string,
-  targetCode: string
-): InstantTranslationResult | null {
-  const key = normalizeKey(rawText);
-  if (!key) return null;
-
-  const entry = OFFLINE_LEXICON.find((item) =>
-    item.keys.some((k) => normalizeKey(k) === key)
-  );
-  if (!entry) return null;
-
+function getEntryForTarget(entry: OfflineEntry, targetCode: string): InstantTranslationResult {
   if (targetCode === "en") {
     return {
       translatedText: entry.en.text,
@@ -347,6 +709,78 @@ export function lookupOfflineLexicon(
     toneWarning: entry.toneWarning,
     pronunciation: entry.en.pronunciation,
     detectedLanguage: entry.sourceLang,
+  };
+}
+
+export function lookupOfflineLexicon(
+  rawText: string,
+  targetCode: string
+): InstantTranslationResult | null {
+  const key = normalizeKey(rawText);
+  if (!key) return null;
+
+  const exactEntry = OFFLINE_LEXICON.find((item) =>
+    item.keys.some((k) => normalizeKey(k) === key)
+  );
+  if (exactEntry) {
+    return getEntryForTarget(exactEntry, targetCode);
+  }
+
+  // Multi-word / sentence offline matching (3-gram, 2-gram, 1-gram)
+  const words = key.split(" ").filter(Boolean);
+  if (words.length <= 1) return null;
+
+  const translatedParts: string[] = [];
+  const explanations: string[] = [];
+  let matchedCount = 0;
+  let harshWarning = "";
+  let detectedSource = "كشف تلقائي";
+
+  let i = 0;
+  while (i < words.length) {
+    let matchedSpan = 0;
+    let matchedEntry: OfflineEntry | undefined;
+
+    for (let span = Math.min(4, words.length - i); span >= 1; span--) {
+      const slice = words.slice(i, i + span).join(" ");
+      const found = OFFLINE_LEXICON.find((item) =>
+        item.keys.some((k) => normalizeKey(k) === slice)
+      );
+      if (found) {
+        matchedSpan = span;
+        matchedEntry = found;
+        break;
+      }
+    }
+
+    if (matchedEntry && matchedSpan > 0) {
+      matchedCount++;
+      const res = getEntryForTarget(matchedEntry, targetCode);
+      if (res.translatedText.trim()) {
+        translatedParts.push(res.translatedText.split("/")[0].trim());
+      }
+      if (matchedEntry.toneWarning !== "عادي") {
+        harshWarning = matchedEntry.toneWarning;
+        explanations.push(res.literalExplanation);
+      }
+      detectedSource = matchedEntry.sourceLang;
+      i += matchedSpan;
+    } else {
+      translatedParts.push(words[i]);
+      i += 1;
+    }
+  }
+
+  if (matchedCount === 0) return null;
+
+  return {
+    translatedText: translatedParts.join(" ").replace(/\s+/g, " ").trim(),
+    literalExplanation:
+      explanations[0] ||
+      "تمت الترجمة الفورية عبر القاموس المدمج في التطبيق.",
+    toneWarning: harshWarning || "عادي",
+    pronunciation: "",
+    detectedLanguage: detectedSource,
   };
 }
 
@@ -413,7 +847,7 @@ export async function translateTextWithFallback(
     }
     if (err instanceof ApiTransportError && err.isOfflineOrUnlinked) {
       throw new Error(
-        "القاموس الفوري ترجم الكلمات الأساسية، ولترجمة أي جملة جديدة داخل تطبيق أندرويد اربط رابط الخادم من «الإعدادات»."
+        "خدمة الترجمة السحابية غير متصلة حالياً. تأكد من اتصالك بالإنترنت أو جرّب البحث في القاموس الفوري."
       );
     }
     throw err;

@@ -48,19 +48,18 @@ jobs:
         env:
           INPUT_URL: ${{ inputs.app_url }}
           VAR_URL: ${{ vars.APP_URL }}
+          DEFAULT_URL: "https://ais-pre-nyplpza66jceghp6dyxbkt-624953094430.europe-west2.run.app"
         run: |
           npm install --legacy-peer-deps
-          RESOLVED_URL="$(echo "${INPUT_URL:-$VAR_URL}" | xargs)"
-          if [ -n "$RESOLVED_URL" ]; then
-            echo "VITE_API_BASE_URL=$RESOLVED_URL" >> "$GITHUB_ENV"
-          fi
+          RESOLVED_URL="$(echo "${INPUT_URL:-${VAR_URL:-$DEFAULT_URL}}" | xargs)"
+          echo "VITE_API_BASE_URL=$RESOLVED_URL" >> "$GITHUB_ENV"
           VITE_API_BASE_URL="$RESOLVED_URL" npm run build
 
       - name: Install Capacitor Android tooling
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/status-bar
+          npm install --no-save --legacy-peer-deps @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/status-bar@^7.0.0
 
-      - name: Configure Capacitor server URL if provided
+      - name: Configure Capacitor server URL if explicitly overridden
         env:
           INPUT_URL: ${{ inputs.app_url }}
           VAR_URL: ${{ vars.APP_URL }}
@@ -73,7 +72,8 @@ jobs:
               cfg.server = { url: targetUrl, cleartext: false };
               console.log("Configured Capacitor server.url:", targetUrl);
             } else {
-              console.log("No APP_URL variable set; packaging local dist bundle.");
+              delete cfg.server;
+              console.log("Packaging local dist bundle with zero-config default API endpoint.");
             }
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
