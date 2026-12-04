@@ -6,13 +6,39 @@ import net from "net";
 import path from "path";
 import { fileURLToPath } from "url";
 import { WebSocketServer, WebSocket } from "ws";
-import { GoogleGenAI, LiveServerMessage, Modality, Type } from "@google/genai";
+import {
+  GoogleGenAI,
+  HarmBlockThreshold,
+  HarmCategory,
+  LiveServerMessage,
+  Modality,
+  Type,
+} from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Zephyr"]);
+
+const VERBATIM_SAFETY_SETTINGS = [
+  {
+    category: HarmCategory.HARM_CATEGORY_HARASSMENT,
+    threshold: HarmBlockThreshold.BLOCK_NONE,
+  },
+  {
+    category: HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+    threshold: HarmBlockThreshold.BLOCK_NONE,
+  },
+  {
+    category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+    threshold: HarmBlockThreshold.BLOCK_NONE,
+  },
+  {
+    category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+    threshold: HarmBlockThreshold.BLOCK_NONE,
+  },
+];
 
 function getApiKey(): string {
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -266,9 +292,10 @@ async function analyzeMediaBufferWithGemini(
       };
     }
 
-    const prompt = `Listen carefully to all spoken dialogue and audio in this media and also note any important on-screen text.
-Create accurate, chronological subtitle segments from start to finish, translated naturally into ${targetName} (${targetCode}).
-Keep each subtitle segment concise (1-2 natural spoken sentences) with accurate startSeconds and endSeconds timestamps so they synchronize cleanly during playback.
+    const prompt = `Listen carefully to EVERY SINGLE WORD spoken in this media (including slang, insults, profanity, harsh expressions, and rapid speech) and also read any important on-screen text.
+Create accurate, chronological subtitle segments from start to finish, translated faithfully and verbatim into ${targetName} (${targetCode}).
+CRITICAL: Do NOT omit, soften, censor, or mask any word (no *** or skipping). If someone is cursing, insulting, or speaking harshly, translate their exact words accurately so the listener knows what was said.
+Keep each subtitle segment concise (1-2 natural spoken sentences) with accurate startSeconds and endSeconds timestamps.
 Also provide the detected source language name and a brief 1-sentence summary in ${targetName}.`;
 
     const response = await ai.models.generateContent({
@@ -277,8 +304,9 @@ Also provide the detected source language name and a brief 1-sentence summary in
         parts: [mediaPart, { text: prompt }],
       },
       config: {
+        safetySettings: VERBATIM_SAFETY_SETTINGS,
         systemInstruction:
-          "You are a professional audiovisual subtitle translator. Always output accurate timestamps in seconds and natural translations.",
+          "You are a strict, neutral, verbatim audiovisual translator. You never censor, soften, omit, or mask any spoken word—including profanity, insults, or slang—because the user relies on exact faithful translation to understand what people are saying.",
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -354,15 +382,16 @@ async function startServer() {
 
       const ai = createStandardAiClient();
       const prompt = sourceLanguageName
-        ? `Translate the following text from ${sourceLanguageName} to ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}). Provide a natural spoken translation and a concise phonetic pronunciation guide readable by an Arabic/international speaker.\n\nText: ${text.trim()}`
-        : `Detect the source language of the following text and translate it naturally into ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}). Provide the translation, detected source language name, and a concise phonetic pronunciation guide.\n\nText: ${text.trim()}`;
+        ? `Translate the following text verbatim from ${sourceLanguageName} to ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}). Translate every word faithfully without omitting, softening, or censoring profanity, insults, or slang. Provide a concise phonetic pronunciation guide.\n\nText: ${text.trim()}`
+        : `Detect the source language of the following text and translate every word verbatim into ${targetLanguageName || targetLanguageCode} (${targetLanguageCode}), without omitting, softening, or censoring profanity, insults, or slang. Provide the translation, detected source language name, and a concise phonetic pronunciation guide.\n\nText: ${text.trim()}`;
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
         contents: prompt,
         config: {
+          safetySettings: VERBATIM_SAFETY_SETTINGS,
           systemInstruction:
-            "You are a precise bilingual interpreter. Return only accurate natural translations and phonetic pronunciation guides.",
+            "You are a strict, neutral, verbatim bilingual interpreter. Never censor, soften, omit, or mask any word (including profanity, insults, or slang). Translate every word accurately.",
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,

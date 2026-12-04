@@ -1,0 +1,118 @@
+name: Build Android APK & Publish Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "رابط التطبيق المنشور (مثال: https://your-app.run.app)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies and build web bundle
+        run: |
+          npm install
+          npm run build
+
+      - name: Install Capacitor Android tooling
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Configure Capacitor server URL if provided
+        env:
+          INPUT_URL: ${{ inputs.app_url }}
+          VAR_URL: ${{ vars.APP_URL }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            const targetUrl = (process.env.INPUT_URL || process.env.VAR_URL || "").trim();
+            if (targetUrl) {
+              cfg.server = { url: targetUrl, cleartext: false };
+              console.log("Configured Capacitor server.url:", targetUrl);
+            } else {
+              console.log("No APP_URL variable set; packaging local dist bundle.");
+            }
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
+          '
+
+      - name: Add Android project and microphone permissions
+        run: |
+          npx cap add android
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            const perms = [
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS"
+            ];
+            for (const p of perms) {
+              if (!xml.includes(p)) {
+                xml = xml.replace(
+                  "<application",
+                  `    <uses-permission android:name="${p}" />\n    <application`
+                );
+              }
+            }
+            fs.writeFileSync(manifestPath, xml, "utf8");
+          '
+          npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-apk/TurjumanLive-v1.0.${{ github.run_number }}.apk"
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TurjumanLive-APK
+          path: release-apk/*.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "ترجمان لايف APK — الإصدار v1.0.${{ github.run_number }}"
+          body: |
+            تم بناء ملف تطبيق أندرويد تلقائياً للتجربة والتثبيت المباشر خارج Google Play.
+            - قم بتنزيل ملف `.apk` المرفق أدناه وتثبيته مباشرة على هاتفك أندرويد.
+          files: release-apk/*.apk
+          draft: false
+          prerelease: false

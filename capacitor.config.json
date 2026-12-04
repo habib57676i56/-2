@@ -1,0 +1,8 @@
+{
+  "appId": "com.turjuman.live",
+  "appName": "ترجمان لايف",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

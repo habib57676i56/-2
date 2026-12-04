@@ -750,7 +750,7 @@ export default function App() {
                   {/* Finalized Turns */}
                   {turns.length > 0 ? (
                     <div className="space-y-3">
-                      {turns.slice(0, 20).map(renderTurnCard)}
+                      {turns.map(renderTurnCard)}
                     </div>
                   ) : (
                     !isSessionLive && (
@@ -932,7 +932,7 @@ export default function App() {
 
                   {turns.length > 0 ? (
                     <div className="space-y-3">
-                      {turns.slice(0, 15).map(renderTurnCard)}
+                      {turns.map(renderTurnCard)}
                     </div>
                   ) : (
                     !isSessionLive && (

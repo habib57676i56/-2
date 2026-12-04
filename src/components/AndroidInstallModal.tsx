@@ -183,6 +183,26 @@ export function AndroidInstallModal({
               </li>
             </ol>
           </div>
+
+          {/* Option 3: Automatic GitHub Releases APK Build */}
+          <div className="p-4 rounded-2xl border border-teal-200/80 dark:border-teal-800/70 bg-teal-50/40 dark:bg-teal-950/20 space-y-2.5">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              3. البناء التلقائي لملف APK في الإصدارات (GitHub Releases)
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              تم تضمين مسار بناء تلقائي في المشروع يقوم عند رفع الكود إلى GitHub بتجميع ملف <strong>TurjumanLive.apk</strong> ونشره مباشرة في قسم <strong>Releases (الإصدارات)</strong>:
+            </p>
+            <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal list-inside leading-relaxed">
+              <li>ارفع المشروع إلى مستودعك على GitHub.</li>
+              <li>
+                في إعدادات المستودع (Settings ← Secrets and variables ← Actions ← Variables) أضف متغيراً باسم{" "}
+                <span className="font-mono-tabular font-semibold">APP_URL</span> وضع فيه رابط تطبيقك المنشور.
+              </li>
+              <li>
+                افتح تبويب <strong>Releases (الإصدارات)</strong> في المستودع وحمّل ملف <strong>.apk</strong> مباشرة إلى هاتفك.
+              </li>
+            </ol>
+          </div>
         </div>
       </div>
     </div>

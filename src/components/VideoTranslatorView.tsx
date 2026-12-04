@@ -539,7 +539,7 @@ export function VideoTranslatorView({
     const fullTranslatedScript = subtitleResult.segments
       .map((s) => s.translatedText)
       .join(" ")
-      .slice(0, 3500);
+      .slice(0, 10000);
 
     setIsGeneratingDub(true);
     setAnalysisError(null);
@@ -590,11 +590,9 @@ export function VideoTranslatorView({
   const handleSaveVideoSummary = () => {
     if (!subtitleResult) return;
     const originalSample = subtitleResult.segments
-      .slice(0, 3)
       .map((s) => s.originalText)
       .join(" ");
     const translatedSample = subtitleResult.segments
-      .slice(0, 3)
       .map((s) => s.translatedText)
       .join(" ");
 
@@ -735,8 +733,8 @@ export function VideoTranslatorView({
         )}
 
         {tabCapture.capturedHistory.length > 0 && (
-          <div className="space-y-2 max-h-52 overflow-y-auto pt-1">
-            {tabCapture.capturedHistory.slice(0, 8).map((seg) => (
+          <div className="space-y-2 max-h-72 overflow-y-auto pt-1">
+            {tabCapture.capturedHistory.map((seg) => (
               <div
                 key={seg.id}
                 className="p-3 rounded-2xl bg-slate-50 dark:bg-[#222B36]/70 space-y-1"
