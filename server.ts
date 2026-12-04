@@ -659,7 +659,9 @@ Text: ${text.trim()}`;
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts: true,
         hmr: hmrEnabled ? { server: httpServer } : false,
+        ws: { server: httpServer },
       },
       appType: "spa",
     });
