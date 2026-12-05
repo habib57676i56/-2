@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: "App server URL (optional)"
+        description: "رابط خادم التطبيق المنشور (اختياري)"
         required: false
         type: string
 
@@ -33,7 +33,10 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Install Android 35 SDK and build tools
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35 SDK & build tools
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDK_BIN=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)
@@ -60,74 +63,16 @@ jobs:
         run: |
           npm install --legacy-peer-deps @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/status-bar@^7.0.0
 
-      - name: Configure Capacitor server URL if explicitly overridden
+      - name: Configure Capacitor & add Android project
         env:
           INPUT_URL: ${{ inputs.app_url }}
           VAR_URL: ${{ vars.APP_URL }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
-            const targetUrl = (process.env.INPUT_URL || process.env.VAR_URL || "").trim();
-            if (targetUrl) {
-              cfg.server = { url: targetUrl, cleartext: false };
-              console.log("Configured Capacitor server.url:", targetUrl);
-            } else {
-              delete cfg.server;
-              console.log("Packaging local dist bundle with default API endpoint.");
-            }
-            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
-          '
-
-      - name: Add Android project, permissions, and safe-area layout
-        run: |
+          node scripts/configure-android.mjs pre-add
           if [ ! -d "android" ]; then
             npx cap add android
           fi
-          node -e '
-            const fs = require("fs");
-
-            const manifestPath = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(manifestPath, "utf8");
-            const perms = [
-              "android.permission.INTERNET",
-              "android.permission.RECORD_AUDIO",
-              "android.permission.MODIFY_AUDIO_SETTINGS",
-              "android.permission.READ_MEDIA_VIDEO",
-              "android.permission.READ_MEDIA_AUDIO",
-              "android.permission.READ_EXTERNAL_STORAGE"
-            ];
-            for (const p of perms) {
-              if (!xml.includes(p)) {
-                xml = xml.replace(
-                  "<application",
-                  "    <uses-permission android:name=\"" + p + "\" />\n    <application"
-                );
-              }
-            }
-            fs.writeFileSync(manifestPath, xml, "utf8");
-
-            const mainActivityPath = "android/app/src/main/java/com/turjuman/live/MainActivity.java";
-            if (fs.existsSync(mainActivityPath)) {
-              const javaCode = [
-                "package com.turjuman.live;",
-                "",
-                "import android.os.Bundle;",
-                "import androidx.core.view.WindowCompat;",
-                "import com.getcapacitor.BridgeActivity;",
-                "",
-                "public class MainActivity extends BridgeActivity {",
-                "  @Override",
-                "  public void onCreate(Bundle savedInstanceState) {",
-                "    super.onCreate(savedInstanceState);",
-                "    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);",
-                "  }",
-                "}",
-                ""
-              ].join("\n");
-              fs.writeFileSync(mainActivityPath, javaCode, "utf8");
-            }
-          '
+          node scripts/configure-android.mjs post-add
           npx cap sync android
 
       - name: Build Android APK
@@ -151,9 +96,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}.${{ github.run_attempt }}
-          name: "Turjuman Live APK v1.0.${{ github.run_number }}"
-          body: "Android APK built automatically. Download the attached .apk file and install it on your phone."
+          name: "ترجمان لايف APK — الإصدار v1.0.${{ github.run_number }}"
+          body: |
+            تم بناء ملف تطبيق أندرويد تلقائياً للتجربة والتثبيت المباشر خارج Google Play.
+            - قم بتنزيل ملف `.apk` المرفق أدناه وتثبيته مباشرة على هاتفك أندرويد.
           files: release-apk/*.apk
           draft: false
           prerelease: false
-          make_latest: true
+          make_latest: "true"
