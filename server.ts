@@ -21,6 +21,15 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Zephyr"]);
 
+function resolveGenderedVoice(voiceName: unknown, speakerGender?: unknown): string {
+  if (typeof voiceName === "string" && ALLOWED_VOICES.has(voiceName)) {
+    return voiceName;
+  }
+  if (speakerGender === "male") return "Charon";
+  if (speakerGender === "female") return "Kore";
+  return "Zephyr";
+}
+
 const VERBATIM_SAFETY_SETTINGS = [
   {
     category: HarmCategory.HARM_CATEGORY_HARASSMENT,
@@ -48,39 +57,52 @@ function getApiKey(): string {
   return key;
 }
 
+let cachedStandardAi: GoogleGenAI | null = null;
+let cachedLiveAi: GoogleGenAI | null = null;
+let cachedTtsAi: GoogleGenAI | null = null;
+
 function createStandardAiClient() {
-  return new GoogleGenAI({
-    apiKey: getApiKey(),
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
+  if (!cachedStandardAi) {
+    cachedStandardAi = new GoogleGenAI({
+      apiKey: getApiKey(),
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
       },
-    },
-  });
+    });
+  }
+  return cachedStandardAi;
 }
 
 function createLiveAiClient() {
-  return new GoogleGenAI({
-    apiKey: getApiKey(),
-    apiVersion: "v1beta",
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
+  if (!cachedLiveAi) {
+    cachedLiveAi = new GoogleGenAI({
+      apiKey: getApiKey(),
+      apiVersion: "v1beta",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
       },
-    },
-  });
+    });
+  }
+  return cachedLiveAi;
 }
 
 function createTtsAiClient() {
-  return new GoogleGenAI({
-    apiKey: getApiKey(),
-    apiVersion: "v1beta",
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
+  if (!cachedTtsAi) {
+    cachedTtsAi = new GoogleGenAI({
+      apiKey: getApiKey(),
+      apiVersion: "v1beta",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
       },
-    },
-  });
+    });
+  }
+  return cachedTtsAi;
 }
 
 const LANGUAGE_ENGLISH_NAMES: Record<string, string> = {
@@ -414,7 +436,8 @@ CRITICAL RULES:
 2. If the speaker is cursing, insulting, mocking, or threatening someone, translate the exact meaning bluntly and accurately into ${fullTargetLabel} so the user knows if they are being insulted.
 3. All "translatedText" values MUST be strictly written in ${fullTargetLabel} (code: ${targetCode}).
 4. Classify each segment's toneTag in Arabic as one of: "عادي" (normal), "عامي" (slang), or "شتيمة / كلام قاسٍ" (insult/profanity/harsh).
-5. Provide accurate startSeconds and endSeconds timestamps, detectedLanguage, and a brief 1-sentence summary in ${fullTargetLabel}.`;
+5. Classify each segment's speakerGender strictly as "male" or "female" based on the voice speaking in that segment.
+6. Provide accurate startSeconds and endSeconds timestamps, detectedLanguage, and a brief 1-sentence summary in ${fullTargetLabel}.`;
 
     const response = await generateContentWithRetryAndFallback(ai, (model) => ({
       model,
@@ -462,6 +485,10 @@ CRITICAL RULES:
                     type: Type.STRING,
                     description: "Short Arabic tone label: عادي, عامي, or شتيمة / كلام قاسٍ.",
                   },
+                  speakerGender: {
+                    type: Type.STRING,
+                    description: "Speaker voice gender: male or female.",
+                  },
                 },
                 required: [
                   "startSeconds",
@@ -469,6 +496,7 @@ CRITICAL RULES:
                   "originalText",
                   "translatedText",
                   "toneTag",
+                  "speakerGender",
                 ],
               },
             },
@@ -727,15 +755,12 @@ Text: ${text.trim()}`;
   // Spoken dubbing / TTS endpoint using gemini-3.8-flash-lite-tts
   app.post("/api/tts", async (req, res) => {
     try {
-      const { text, voiceName } = req.body ?? {};
+      const { text, voiceName, speakerGender } = req.body ?? {};
       if (typeof text !== "string" || !text.trim()) {
         res.status(400).json({ error: "النص مطلوب لتوليد الصوت." });
         return;
       }
-      const safeVoice =
-        typeof voiceName === "string" && ALLOWED_VOICES.has(voiceName)
-          ? voiceName
-          : "Zephyr";
+      const safeVoice = resolveGenderedVoice(voiceName, speakerGender);
 
       const ttsAi = createTtsAiClient();
       let response;
@@ -780,6 +805,147 @@ Text: ${text.trim()}`;
       res.json({ audioBase64: base64Audio, mimeType: "audio/wav" });
     } catch (err: unknown) {
       const formatted = formatFriendlyGeminiError(err, "تعذر توليد الصوت المترجم.");
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Multi-speaker video dubbing endpoint (uses Male + Female voices when Auto mode is active)
+  app.post("/api/tts-dub", async (req, res) => {
+    try {
+      const { segments, voiceName } = req.body ?? {};
+      if (!Array.isArray(segments) || segments.length === 0) {
+        res.status(400).json({ error: "لا توجد مقاطع صالحة للدبلجة." });
+        return;
+      }
+
+      const cleanedSegments = segments
+        .map((s: { translatedText?: unknown; speakerGender?: unknown }) => ({
+          text: typeof s?.translatedText === "string" ? s.translatedText.trim() : "",
+          gender: s?.speakerGender === "female" ? "female" : "male",
+        }))
+        .filter((s) => Boolean(s.text));
+
+      if (cleanedSegments.length === 0) {
+        res.status(400).json({ error: "لا يوجد نص مترجم لتوليد الدبلجة." });
+        return;
+      }
+
+      const useAutoMultiSpeaker = !voiceName || voiceName === "Auto";
+      const hasMale = cleanedSegments.some((s) => s.gender === "male");
+      const hasFemale = cleanedSegments.some((s) => s.gender === "female");
+      const ttsAi = createTtsAiClient();
+
+      if (useAutoMultiSpeaker && hasMale && hasFemale) {
+        try {
+          // Group consecutive turns by speaker so multi-speaker dialogue flows cleanly
+          const groupedParts: {
+            text: string;
+            speechMetadata: { speaker: string; style: string };
+          }[] = [];
+
+          for (const seg of cleanedSegments) {
+            const speaker = seg.gender === "female" ? "FemaleSpeaker" : "MaleSpeaker";
+            const last = groupedParts[groupedParts.length - 1];
+            if (last && last.speechMetadata.speaker === speaker) {
+              last.text = `${last.text} ${seg.text}`;
+            } else {
+              groupedParts.push({
+                text: `${speaker}: ${seg.text}`,
+                speechMetadata: {
+                  speaker,
+                  style:
+                    speaker === "FemaleSpeaker"
+                      ? "Natural clear female dubbing voice"
+                      : "Natural clear male dubbing voice",
+                },
+              });
+            }
+          }
+
+          const multiResponse = await ttsAi.models.generateContent({
+            model: "gemini-3.8-flash-tts",
+            contents: [
+              {
+                role: "user",
+                parts: groupedParts.slice(0, 60),
+              },
+            ],
+            config: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                multiSpeakerVoiceConfig: {
+                  speakerVoiceConfigs: [
+                    {
+                      speaker: "MaleSpeaker",
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: "Charon" },
+                      },
+                    },
+                    {
+                      speaker: "FemaleSpeaker",
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: "Kore" },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          });
+
+          const multiAudio =
+            multiResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (multiAudio) {
+            res.json({
+              audioBase64: multiAudio,
+              mimeType: "audio/wav",
+              multiSpeaker: true,
+            });
+            return;
+          }
+        } catch {
+          // Fall back cleanly to single-speaker fast TTS below if multi-speaker errors
+        }
+      }
+
+      const fallbackVoice = useAutoMultiSpeaker
+        ? hasFemale && !hasMale
+          ? "Kore"
+          : "Charon"
+        : resolveGenderedVoice(voiceName);
+
+      const fullScript = cleanedSegments
+        .map((s) => s.text)
+        .join(" ")
+        .slice(0, 10000);
+
+      const response = await ttsAi.models.generateContent({
+        model: "gemini-3.8-flash-lite-tts",
+        contents: [{ role: "user", parts: [{ text: fullScript }] }],
+        config: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: fallbackVoice },
+            },
+          },
+        },
+      });
+
+      const base64Audio =
+        response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({ error: "لم يتم استلام ملف صوتي من الخدمة." });
+        return;
+      }
+
+      res.json({
+        audioBase64: base64Audio,
+        mimeType: "audio/wav",
+        multiSpeaker: false,
+      });
+    } catch (err: unknown) {
+      const formatted = formatFriendlyGeminiError(err, "تعذر توليد الدبلجة الصوتية.");
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -861,35 +1027,43 @@ Text: ${text.trim()}`;
     ) => {
       closeUpstream();
       const safeTarget = targetLanguageCode.trim() || "en";
-      const safeVoice = voiceName && ALLOWED_VOICES.has(voiceName) ? voiceName : "Zephyr";
+      const explicitVoice =
+        voiceName && ALLOWED_VOICES.has(voiceName) ? voiceName : null;
 
       try {
         const liveAi = createLiveAiClient();
         let connected = false;
 
+        // Omit speechConfig when voiceName is "Auto" so gemini-4-live-translate mirrors each speaker's voice (male/female)
+        const liveConfig = {
+          responseModalities: [Modality.AUDIO],
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          ...(explicitVoice
+            ? {
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: explicitVoice },
+                  },
+                },
+              }
+            : {}),
+          translationConfig: {
+            targetLanguageCode: safeTarget,
+            echoTargetLanguage,
+          },
+        };
+
         const session = await liveAi.live.connect({
           model: "gemini-4-live-translate",
-          config: {
-            responseModalities: [Modality.AUDIO],
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: safeVoice },
-              },
-            },
-            translationConfig: {
-              targetLanguageCode: safeTarget,
-              echoTargetLanguage,
-            },
-          },
+          config: liveConfig,
           callbacks: {
             onopen: () => {
               connected = true;
               sendJson(clientWs, {
                 type: "ready",
                 targetLanguageCode: safeTarget,
-                voiceName: safeVoice,
+                voiceName: explicitVoice || "Auto",
               });
             },
             onmessage: (message: LiveServerMessage) => {
@@ -957,7 +1131,7 @@ Text: ${text.trim()}`;
           sendJson(clientWs, {
             type: "ready",
             targetLanguageCode: safeTarget,
-            voiceName: safeVoice,
+            voiceName: explicitVoice || "Auto",
           });
         }
       } catch (err: unknown) {

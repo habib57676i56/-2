@@ -35,7 +35,11 @@ import {
   fetchApiJson,
   resolveWsUrl,
 } from "../utils/apiClient";
-import { speakTranslatedText, stopSpokenAudio } from "../utils/speakText";
+import {
+  prefetchTranslatedSpeech,
+  speakTranslatedText,
+  stopSpokenAudio,
+} from "../utils/speakText";
 
 interface VideoTranslatorViewProps {
   targetLanguage: LanguageOption;
@@ -344,12 +348,21 @@ export function VideoTranslatorView({
   }, [subtitleResult, currentTime]);
 
   const speakTranslatedSegment = useCallback(
-    async (text: string, idx: number | null = null) => {
+    async (
+      text: string,
+      idx: number | null = null,
+      speakerGender?: string
+    ) => {
       const clean = text.trim();
       if (!clean) return;
       setSpeakingSegmentIdx(idx);
       try {
-        await speakTranslatedText(clean, targetLanguage.bcp47, voiceName);
+        await speakTranslatedText(
+          clean,
+          targetLanguage.bcp47,
+          voiceName,
+          speakerGender
+        );
       } finally {
         setSpeakingSegmentIdx(null);
       }
@@ -369,8 +382,35 @@ export function VideoTranslatorView({
     const key = `${activeSubtitle.startSeconds}-${activeSubtitle.translatedText}`;
     if (lastAutoSpokenKeyRef.current === key) return;
     lastAutoSpokenKeyRef.current = key;
-    speakTranslatedSegment(activeSubtitle.translatedText, null);
-  }, [activeSubtitle, autoSpeakSubtitles, speakTranslatedSegment]);
+    speakTranslatedSegment(
+      activeSubtitle.translatedText,
+      null,
+      activeSubtitle.speakerGender
+    );
+
+    // Pre-fetch the next 2 upcoming segments in memory so dubbing plays with zero delay
+    if (subtitleResult?.segments?.length) {
+      const currentIndex = subtitleResult.segments.indexOf(activeSubtitle);
+      if (currentIndex >= 0) {
+        for (let offset = 1; offset <= 2; offset++) {
+          const nextSeg = subtitleResult.segments[currentIndex + offset];
+          if (nextSeg?.translatedText) {
+            prefetchTranslatedSpeech(
+              nextSeg.translatedText,
+              voiceName,
+              nextSeg.speakerGender
+            );
+          }
+        }
+      }
+    }
+  }, [
+    activeSubtitle,
+    autoSpeakSubtitles,
+    speakTranslatedSegment,
+    subtitleResult,
+    voiceName,
+  ]);
 
   const scheduleAudioChunk = useCallback((base64Audio: string) => {
     const ctx = outputCtxRef.current;
@@ -385,7 +425,7 @@ export function VideoTranslatorView({
 
       const now = ctx.currentTime;
       if (nextStartTimeRef.current < now) {
-        nextStartTimeRef.current = now + 0.025;
+        nextStartTimeRef.current = now + 0.01;
       }
       const startAt = nextStartTimeRef.current;
       nextStartTimeRef.current = startAt + audioBuffer.duration;
@@ -521,7 +561,7 @@ export function VideoTranslatorView({
         stopLiveVideoStream();
       };
 
-      const processor = mediaCtx.createScriptProcessor(4096, 1, 1);
+      const processor = mediaCtx.createScriptProcessor(2048, 1, 1);
       const zeroGain = mediaCtx.createGain();
       zeroGain.gain.value = 0;
 
@@ -597,22 +637,18 @@ export function VideoTranslatorView({
 
   const handleGenerateDubbing = async () => {
     if (!subtitleResult?.segments?.length) return;
-    const fullTranslatedScript = subtitleResult.segments
-      .map((s) => s.translatedText)
-      .join(" ")
-      .slice(0, 10000);
 
     setIsGeneratingDub(true);
     setAnalysisError(null);
 
     try {
       const data = await fetchApiJson<{ audioBase64?: string; error?: string }>(
-        "/api/tts",
+        "/api/tts-dub",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            text: fullTranslatedScript,
+            segments: subtitleResult.segments.slice(0, 80),
             voiceName,
           }),
         }
@@ -1104,7 +1140,21 @@ export function VideoTranslatorView({
                 type="button"
                 onClick={() => {
                   lastAutoSpokenKeyRef.current = "";
-                  setAutoSpeakSubtitles((prev) => !prev);
+                  setAutoSpeakSubtitles((prev) => {
+                    const next = !prev;
+                    if (next && subtitleResult?.segments?.length) {
+                      for (const seg of subtitleResult.segments.slice(0, 2)) {
+                        if (seg?.translatedText) {
+                          prefetchTranslatedSpeech(
+                            seg.translatedText,
+                            voiceName,
+                            seg.speakerGender
+                          );
+                        }
+                      }
+                    }
+                    return next;
+                  });
                 }}
                 className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
                   autoSpeakSubtitles
@@ -1211,7 +1261,13 @@ export function VideoTranslatorView({
                   <div className="flex items-center gap-2 shrink-0 pt-0.5">
                     <button
                       type="button"
-                      onClick={() => speakTranslatedSegment(seg.translatedText, idx)}
+                      onClick={() =>
+                        speakTranslatedSegment(
+                          seg.translatedText,
+                          idx,
+                          seg.speakerGender
+                        )
+                      }
                       aria-label="نطق هذا المقطع"
                       className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-all ${
                         isSpeakingRow
@@ -1227,6 +1283,11 @@ export function VideoTranslatorView({
                     </button>
                     <div className="flex flex-col items-end gap-1">
                       <div className="flex items-center gap-1.5 text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
+                        {seg.speakerGender && (
+                          <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                            {seg.speakerGender === "female" ? "امرأة" : "رجل"} ·
+                          </span>
+                        )}
                         <Play className="w-3 h-3" />
                         <span>{formatClock(seg.startSeconds)}</span>
                       </div>

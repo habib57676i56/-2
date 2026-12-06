@@ -472,7 +472,7 @@ export function useLiveTranslator() {
 
         // Wire 16kHz PCM microphone capture & RMS meter
         const sourceNode = inputCtx.createMediaStreamSource(stream);
-        const processorNode = inputCtx.createScriptProcessor(4096, 1, 1);
+        const processorNode = inputCtx.createScriptProcessor(2048, 1, 1);
         const zeroGain = inputCtx.createGain();
         zeroGain.gain.value = 0;
 

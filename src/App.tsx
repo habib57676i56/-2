@@ -79,7 +79,7 @@ export default function App() {
   const [activeSpeaker, setActiveSpeaker] = useState<"A" | "B">("A");
 
   // Audio & Voice settings
-  const [voiceName, setVoiceName] = useState<VoiceName>("Zephyr");
+  const [voiceName, setVoiceName] = useState<VoiceName>("Auto");
   const [echoTargetLanguage, setEchoTargetLanguage] = useState<boolean>(false);
 
   // Modals & sheets

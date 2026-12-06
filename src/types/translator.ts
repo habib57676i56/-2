@@ -6,6 +6,7 @@ export interface VideoSubtitleSegment {
   originalText: string;
   translatedText: string;
   toneTag?: string;
+  speakerGender?: "male" | "female" | string;
 }
 
 export interface VideoTranslationResult {
@@ -21,7 +22,7 @@ export type ConnectionState =
   | "reconfiguring"
   | "error";
 
-export type VoiceName = "Zephyr" | "Kore" | "Puck" | "Charon" | "Fenrir";
+export type VoiceName = "Auto" | "Zephyr" | "Kore" | "Puck" | "Charon" | "Fenrir";
 
 export interface LanguageOption {
   code: string;
@@ -84,11 +85,16 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 ];
 
 export const VOICE_OPTIONS: VoiceOption[] = [
+  {
+    id: "Auto",
+    arabicName: "تلقائي (صوت الرجل / المرأة)",
+    description: "يطابق نبرة المتحدث تلقائياً: صوت رجالي للرجل وصوت نسائي للمرأة في نفس المشهد",
+  },
   { id: "Zephyr", arabicName: "زفير", description: "صوت متوازن وواضح للمحادثات اليومية" },
-  { id: "Kore", arabicName: "كوري", description: "نبرة دافئة وهادئة للنطق الواضح" },
+  { id: "Kore", arabicName: "كوري (نسائي)", description: "نبرة نسائية دافئة وهادئة للنطق الواضح" },
   { id: "Puck", arabicName: "باك", description: "صوت حيوي وسريع الاستجابة" },
-  { id: "Charon", arabicName: "شارون", description: "نبرة عميقة ورصينة للاجتماعات" },
-  { id: "Fenrir", arabicName: "فنرير", description: "صوت حازم وواضح المخارج" },
+  { id: "Charon", arabicName: "شارون (رجالي)", description: "نبرة رجالية عميقة ورصينة" },
+  { id: "Fenrir", arabicName: "فنرير (رجالي)", description: "صوت رجالي حازم وواضح المخارج" },
 ];
 
 export const PHRASE_CATEGORIES: { id: QuickPhrase["category"]; label: string }[] = [

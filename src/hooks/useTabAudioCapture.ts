@@ -189,7 +189,7 @@ export function useTabAudioCapture() {
 
       const now = ctx.currentTime;
       if (nextStartTimeRef.current < now) {
-        nextStartTimeRef.current = now + 0.025;
+        nextStartTimeRef.current = now + 0.01;
       }
 
       const startAt = nextStartTimeRef.current;
@@ -421,7 +421,7 @@ export function useTabAudioCapture() {
         };
 
         const sourceNode = inputCtx.createMediaStreamSource(audioOnlyStream);
-        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+        const processor = inputCtx.createScriptProcessor(2048, 1, 1);
         const zeroGain = inputCtx.createGain();
         zeroGain.gain.value = 0;
 
